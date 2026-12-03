@@ -56,6 +56,7 @@ interface SupervisorReglamentoEditorProps {
   onSave: (section: ReglamentoEditorTab) => Promise<void>;
   onResetDefaults: (section: ReglamentoEditorTab) => void;
   isSaving: boolean;
+  readOnly?: boolean;
 }
 
 interface ConfirmModalConfig {
@@ -79,6 +80,7 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
   onSave,
   onResetDefaults,
   isSaving,
+  readOnly = false,
 }) => {
   const [activeTab, setActiveTab] = useState<ReglamentoEditorTab>("banderin");
   const [dirtyTabs, setDirtyTabs] = useState<Record<ReglamentoEditorTab, boolean>>({
@@ -326,7 +328,12 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
         </div>
 
         {/* Acciones principales independientes de la pestaña activa */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {readOnly ? (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold shrink-0">
+            Solo Lectura (HOA)
+          </span>
+        ) : (
+          <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleResetClick}
@@ -363,6 +370,7 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
             )}
           </button>
         </div>
+        )}
       </div>
 
       {/* Selector de Pestañas */}
@@ -493,19 +501,21 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
                     Edita los títulos y agrega o elimina puntos para organizar el banderín impreso.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleAddSection}
-                  disabled={!canAddSection}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
-                    !canAddSection
-                      ? "bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200"
-                      : "bg-[#0D6E5F]/10 text-[#0D6E5F] hover:bg-[#0D6E5F]/20 cursor-pointer"
-                  }`}
-                  title={!canAddSection ? "Has alcanzado la capacidad física para nuevas secciones" : "Agregar nueva sección"}
-                >
-                  <span>{!canAddSection ? "Límite de Secciones" : "+ Nueva Sección"}</span>
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={handleAddSection}
+                    disabled={!canAddSection}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                      !canAddSection
+                        ? "bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200"
+                        : "bg-[#0D6E5F]/10 text-[#0D6E5F] hover:bg-[#0D6E5F]/20 cursor-pointer"
+                    }`}
+                    title={!canAddSection ? "Has alcanzado la capacidad física para nuevas secciones" : "Agregar nueva sección"}
+                  >
+                    <span>{!canAddSection ? "Límite de Secciones" : "+ Nueva Sección"}</span>
+                  </button>
+                )}
               </div>
 
               <div className="space-y-4">
@@ -522,21 +532,24 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
                       <input
                         type="text"
                         value={sec.title}
-                        onChange={(e) => handleTitleChange(secIdx, e.target.value)}
+                        readOnly={readOnly}
+                        onChange={(e) => !readOnly && handleTitleChange(secIdx, e.target.value)}
                         placeholder="Título de la Sección (ej. 1. INGRESO)"
                         className="flex-1 font-bold text-xs text-slate-800 bg-slate-50 rounded-lg px-3 py-1.5 border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0D6E5F]"
                       />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveSection(secIdx)}
-                        className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
-                        title="Eliminar esta sección completa"
-                      >
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <polyline points="3 6 5 6 21 6" />
-                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                        </svg>
-                      </button>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSection(secIdx)}
+                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
+                          title="Eliminar esta sección completa"
+                        >
+                          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                          </svg>
+                        </button>
+                      )}
                     </div>
 
                     {/* Lista de Normas / Puntos */}
@@ -547,36 +560,41 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
                           <input
                             type="text"
                             value={item}
-                            onChange={(e) => handleItemChange(secIdx, itemIdx, e.target.value)}
+                            readOnly={readOnly}
+                            onChange={(e) => !readOnly && handleItemChange(secIdx, itemIdx, e.target.value)}
                             placeholder="Descripción de la norma"
                             className="flex-1 text-xs text-slate-700 rounded-lg px-2.5 py-1.5 border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-[#0D6E5F]"
                           />
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(secIdx, itemIdx)}
-                            className="p-1 text-slate-400 hover:text-red-500 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
-                            title="Quitar este punto"
-                          >
-                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <line x1="18" y1="6" x2="6" y2="18" />
-                              <line x1="6" y1="6" x2="18" y2="18" />
-                            </svg>
-                          </button>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(secIdx, itemIdx)}
+                              className="p-1 text-slate-400 hover:text-red-500 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
+                              title="Quitar este punto"
+                            >
+                              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <line x1="18" y1="6" x2="6" y2="18" />
+                                <line x1="6" y1="6" x2="18" y2="18" />
+                              </svg>
+                            </button>
+                          )}
                         </div>
                       ))}
 
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleAddItem(secIdx)}
-                          disabled={!canAddItem}
-                          className={`text-[11px] font-bold flex items-center gap-1 ${
-                            !canAddItem ? "text-slate-400 cursor-not-allowed" : "text-[#0D6E5F] hover:underline cursor-pointer"
-                          }`}
-                        >
-                          <span>+ Agregar norma a esta sección</span>
-                        </button>
-                      </div>
+                      {!readOnly && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => handleAddItem(secIdx)}
+                            disabled={!canAddItem}
+                            className={`text-[11px] font-bold flex items-center gap-1 ${
+                              !canAddItem ? "text-slate-400 cursor-not-allowed" : "text-[#0D6E5F] hover:underline cursor-pointer"
+                            }`}
+                          >
+                            <span>+ Agregar norma a esta sección</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -693,7 +711,8 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
             <div className="relative">
               <textarea
                 value={reglamentoTexto}
-                onChange={handleTextoGeneralChange}
+                readOnly={readOnly}
+                onChange={(e) => !readOnly && handleTextoGeneralChange(e)}
                 rows={18}
                 className="w-full font-mono text-xs leading-relaxed p-4 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E5F]/30 focus:border-[#0D6E5F] transition-all resize-y text-slate-800"
                 placeholder="Escribe el texto legal completo aquí..."
@@ -798,7 +817,8 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
                     <textarea
                       rows={2}
                       value={regla.mensaje_alerta}
-                      onChange={(e) => handleReglaChange(numFalta, "mensaje_alerta", e.target.value)}
+                      readOnly={readOnly}
+                      onChange={(e) => !readOnly && handleReglaChange(numFalta, "mensaje_alerta", e.target.value)}
                       placeholder="Ej. Segunda Falta: Suspensión temporal de 24 horas. Acceso denegado."
                       className="w-full rounded-xl p-3 text-xs border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-200 text-slate-800 leading-relaxed font-medium bg-slate-50/50 focus:bg-white"
                     />
@@ -828,7 +848,9 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
                         <button
                           key={preset.val}
                           type="button"
+                          disabled={readOnly}
                           onClick={() => {
+                            if (readOnly) return;
                             const isNoSuspension = preset.val === 0;
                             const isPermanent = preset.val === -1;
                             handleUpdateRegla(numFalta, {
@@ -856,6 +878,8 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
                           type="number"
                           min={-1}
                           max={8760}
+                          readOnly={readOnly}
+                          disabled={readOnly}
                           value={
                             editingHoras[numFalta] !== undefined
                               ? editingHoras[numFalta]
@@ -907,9 +931,10 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
                     <label className="flex items-center gap-2 cursor-pointer select-none">
                       <input
                         type="checkbox"
+                        disabled={readOnly}
                         checked={regla.permite_acceso}
-                        onChange={(e) => handleReglaChange(numFalta, "permite_acceso", e.target.checked)}
-                        className="rounded text-[#0D6E5F] focus:ring-[#0D6E5F] w-4 h-4 cursor-pointer"
+                        onChange={(e) => !readOnly && handleReglaChange(numFalta, "permite_acceso", e.target.checked)}
+                        className="rounded text-[#0D6E5F] focus:ring-[#0D6E5F] w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
                       />
                       <span className="font-medium text-slate-700">Permitir acceso vehicular en caseta</span>
                     </label>
@@ -917,9 +942,10 @@ export const SupervisorReglamentoEditor: React.FC<SupervisorReglamentoEditorProp
                     <label className="flex items-center gap-2 cursor-pointer select-none">
                       <input
                         type="checkbox"
+                        disabled={readOnly}
                         checked={regla.requiere_administrador}
-                        onChange={(e) => handleReglaChange(numFalta, "requiere_administrador", e.target.checked)}
-                        className="rounded text-[#0D6E5F] focus:ring-[#0D6E5F] w-4 h-4 cursor-pointer"
+                        onChange={(e) => !readOnly && handleReglaChange(numFalta, "requiere_administrador", e.target.checked)}
+                        className="rounded text-[#0D6E5F] focus:ring-[#0D6E5F] w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
                       />
                       <span className="font-medium text-slate-700">Requiere mediación de Dirección HOA</span>
                     </label>

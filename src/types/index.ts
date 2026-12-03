@@ -476,7 +476,7 @@ export interface Usuario {
   id_usuario?: number | string;
   nombre: string;
   correo: string;
-  rol: 'admin' | 'supervisor' | 'guardia' | 'proveedor' | 'contabilidad' | string;
+  rol: 'admin' | 'supervisor' | 'guardia' | 'proveedor' | 'contabilidad' | 'hoa' | string;
   empresaId?: string;
   avatar?: string;
 }

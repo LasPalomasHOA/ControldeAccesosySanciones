@@ -93,7 +93,7 @@ import loginHeroImg from "./assets/image.png";
 
 // ─── Types & Roles ────────────────────────────────────────────────────────────
 
-type UserRole = "admin" | "supervisor" | "contratista" | "caseta" | "contabilidad";
+type UserRole = "admin" | "supervisor" | "contratista" | "caseta" | "contabilidad" | "hoa";
 type PortalScreen = "reglamento" | "dashboard" | "alta" | "trabajadores" | "sanciones" | "consulta_reglamento";
 type SupervisorTab = "bandeja" | "apelaciones" | "sanciones_activas" | "proveedores" | "guardias" | "visitantes" | "historial" | "reglamento" | "corbatines" | "corbatines_verdes";
 type AdminTab = "administradores" | "supervisores" | "auditoria";
@@ -599,7 +599,7 @@ export default function App() {
 
   // Estados para Auditoría Global de Cuentas (Búsqueda y Paginación)
   const [auditoriaSearchTerm, setAuditoriaSearchTerm] = useState("");
-  const [auditoriaRoleFilter, setAuditoriaRoleFilter] = useState<"todos" | "admin" | "supervisor" | "contratista" | "caseta">("todos");
+  const [auditoriaRoleFilter, setAuditoriaRoleFilter] = useState<"todos" | "admin" | "supervisor" | "contratista" | "caseta" | "hoa">("todos");
   const [auditoriaCurrentPage, setAuditoriaCurrentPage] = useState(1);
   const AUDITORIA_PAGE_SIZE = 10;
 
@@ -1596,9 +1596,9 @@ export default function App() {
     const role = currentUser?.role;
     // En refrescos periódicos de fondo (onlyDynamic), pedir solo lo indispensable según el rol activo
     const fetchVehicles = !onlyDynamic;
-    const fetchSanciones = !onlyDynamic || role === "supervisor" || role === "contratista" || role === "caseta";
-    const fetchBitacora = !onlyDynamic || role === "caseta" || role === "supervisor";
-    const fetchReportes = !onlyDynamic || role === "supervisor";
+    const fetchSanciones = !onlyDynamic || role === "supervisor" || role === "hoa" || role === "contratista" || role === "caseta";
+    const fetchBitacora = !onlyDynamic || role === "caseta" || role === "supervisor" || role === "hoa";
+    const fetchReportes = !onlyDynamic || role === "supervisor" || role === "hoa";
 
     isFetchingDbRef.current = true;
     try {
@@ -1659,6 +1659,11 @@ export default function App() {
             u.role === "contabilidad" ||
             u.id_rol === 6 ||
             u.rolNombre === "CONTABILIDAD";
+          const isHoa =
+            u.rol === "hoa" ||
+            u.role === "hoa" ||
+            u.id_rol === 7 ||
+            u.rolNombre === "HOA";
 
           const calculatedRole: UserRole = isSupervisor
             ? "supervisor"
@@ -1668,7 +1673,9 @@ export default function App() {
                 ? "contratista"
                 : isContabilidad
                   ? "contabilidad"
-                  : "admin";
+                  : isHoa
+                    ? "hoa"
+                    : "admin";
 
           return {
             id: String(u.id_usuario || u.id),
@@ -2333,6 +2340,11 @@ export default function App() {
             u.role === "contabilidad" ||
             u.id_rol === 6 ||
             u.rolNombre === "CONTABILIDAD";
+          const isHoa =
+            u.rol === "hoa" ||
+            u.role === "hoa" ||
+            u.id_rol === 7 ||
+            u.rolNombre === "HOA";
 
           const calculatedRole: UserRole = isSupervisor
             ? "supervisor"
@@ -2342,7 +2354,9 @@ export default function App() {
                 ? "contratista"
                 : isContabilidad
                   ? "contabilidad"
-                  : "admin";
+                  : isHoa
+                    ? "hoa"
+                    : "admin";
 
           return {
             id: String(u.id_usuario || u.id),
@@ -2641,7 +2655,7 @@ export default function App() {
       if (
         document.visibilityState === "visible" &&
         currentUser &&
-        (currentUser.role === "caseta" || currentUser.role === "supervisor" || currentUser.role === "contratista")
+        (currentUser.role === "caseta" || currentUser.role === "supervisor" || currentUser.role === "hoa" || currentUser.role === "contratista")
       ) {
         loadDatabaseData(false, true);
       }
@@ -2735,7 +2749,9 @@ export default function App() {
                     ? "supervisor"
                     : freshData.rol === "contabilidad"
                       ? "contabilidad"
-                      : (currentUser.role as UserRole);
+                      : freshData.rol === "hoa"
+                        ? "hoa"
+                        : (currentUser.role as UserRole);
 
           const updatedUser: UserAccount = {
             ...currentUser,
@@ -2839,7 +2855,8 @@ export default function App() {
           data.rol === "admin" ? "admin" :
             data.rol === "supervisor" ? "supervisor" :
               data.rol === "proveedor" ? "contratista" :
-                data.rol === "contabilidad" ? "contabilidad" : "caseta";
+                data.rol === "contabilidad" ? "contabilidad" :
+                  data.rol === "hoa" ? "hoa" : "caseta";
 
         const isAccepted = roleMapped === "contratista"
           ? (data.hasAcceptedReglamento !== undefined ? data.hasAcceptedReglamento : (localStorage.getItem("hoa_accepted_reglamento_" + (data.id || data.id_usuario)) === "true"))
@@ -4781,19 +4798,25 @@ export default function App() {
     const nom = (f.elements.namedItem("nombre") as HTMLInputElement).value.trim();
     const emailVal = (f.elements.namedItem("email") as HTMLInputElement).value.trim();
     const passVal = (f.elements.namedItem("password") as HTMLInputElement).value.trim();
+    const rolDestino = (f.elements.namedItem("rolDestino") as HTMLSelectElement)?.value || "SUPERVISOR";
 
     try {
       await api.createUsuario({
         nombre: nom,
         correo: emailVal,
         password: passVal || "123456",
-        id_rol: 2, // SUPERVISOR
+        rol: rolDestino,
+        ...(rolDestino === "SUPERVISOR" ? { id_rol: 2 } : {}),
         id_empresa: null,
         activo: true,
       });
       await reloadUsuarios();
       setShowCreateSupervisorModal(false);
-      showToast(`Cuenta de Supervisor para "${nom}" (${emailVal}) creada y guardada exitosamente.`, "success", "Supervisor Creado");
+      showToast(
+        `Cuenta ${rolDestino === "HOA" ? "HOA (Solo Lectura)" : "de Supervisor"} para "${nom}" (${emailVal}) creada y guardada exitosamente.`,
+        "success",
+        rolDestino === "HOA" ? "Usuario HOA Creado" : "Supervisor Creado"
+      );
     } catch (err: any) {
       showToast("Error al guardar supervisor en la base de datos: " + (err.message || err), "error");
     } finally {
@@ -6081,14 +6104,16 @@ export default function App() {
                     <span className="text-[11px] text-slate-500 font-medium">
                       Cuadrilla puede entrar a pie
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenGestionarCastigo(veh, sanMatch || undefined)}
-                      className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#0D6E5F] hover:bg-[#0a564a] transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
-                    >
-                      <IconScale className="w-3.5 h-3.5" />
-                      <span>{tienePermiso ? "Modificar / Levantar Castigo" : "Gestionar Castigo / Pase"}</span>
-                    </button>
+                    {currentUser?.role !== "hoa" && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenGestionarCastigo(veh, sanMatch || undefined)}
+                        className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#0D6E5F] hover:bg-[#0a564a] transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                      >
+                        <IconScale className="w-3.5 h-3.5" />
+                        <span>{tienePermiso ? "Modificar / Levantar Castigo" : "Gestionar Castigo / Pase"}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -6231,21 +6256,23 @@ export default function App() {
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-            <button
-              onClick={() => {
-                setEmpresaCreateError("");
-                setNuevaEmpresaPassword("");
-                setShowNuevaEmpresaPassword(false);
-                setShowCreateEmpresaModal(true);
-              }}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-white transition-all hover:brightness-110 flex items-center gap-1.5 cursor-pointer shadow-sm"
-              style={{ background: "var(--color-primary)" }}
-            >
-              <IconUserPlus className="w-4 h-4" />
-              <span>Registrar Empresa Proveedora</span>
-            </button>
-          </div>
+          {currentUser?.role !== "hoa" && (
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <button
+                onClick={() => {
+                  setEmpresaCreateError("");
+                  setNuevaEmpresaPassword("");
+                  setShowNuevaEmpresaPassword(false);
+                  setShowCreateEmpresaModal(true);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white transition-all hover:brightness-110 flex items-center gap-1.5 cursor-pointer shadow-sm"
+                style={{ background: "var(--color-primary)" }}
+              >
+                <IconUserPlus className="w-4 h-4" />
+                <span>Registrar Empresa Proveedora</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Listado de Empresas con Dropdown / Acordeón Individual */}
@@ -6332,31 +6359,35 @@ export default function App() {
 
                       {/* COLUMNA 4: BOTONES DE ACCIÓN CUADRADOS (32x32px, h-8 w-8) */}
                       <div className="flex items-center gap-1.5 shrink-0 pl-1">
-                        {/* Botón Eliminar Empresa */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedEmpresaParaEliminar(emp);
-                          }}
-                          className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-all flex items-center justify-center cursor-pointer shadow-2xs shrink-0"
-                          title={`Eliminar permanentemente a ${emp.nombre}`}
-                        >
-                          <IconTrash className="w-3.5 h-3.5" />
-                        </button>
+                        {currentUser?.role !== "hoa" && (
+                          <>
+                            {/* Botón Eliminar Empresa */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedEmpresaParaEliminar(emp);
+                              }}
+                              className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-all flex items-center justify-center cursor-pointer shadow-2xs shrink-0"
+                              title={`Eliminar permanentemente a ${emp.nombre}`}
+                            >
+                              <IconTrash className="w-3.5 h-3.5" />
+                            </button>
 
-                        {/* Botón Editar Empresa */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenEditarEmpresa(emp);
-                          }}
-                          className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all flex items-center justify-center cursor-pointer shadow-2xs shrink-0"
-                          title="Editar Datos de Empresa y Rango de Corbatines"
-                        >
-                          <IconEdit className="w-3.5 h-3.5 text-slate-500" />
-                        </button>
+                            {/* Botón Editar Empresa */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenEditarEmpresa(emp);
+                              }}
+                              className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all flex items-center justify-center cursor-pointer shadow-2xs shrink-0"
+                              title="Editar Datos de Empresa y Rango de Corbatines"
+                            >
+                              <IconEdit className="w-3.5 h-3.5 text-slate-500" />
+                            </button>
+                          </>
+                        )}
 
                         {/* Indicador de Flecha Integrado al Contenedor */}
                         <div
@@ -6433,6 +6464,7 @@ export default function App() {
                           </button>
                         </div>
 
+                        {currentUser?.role !== "hoa" && (
                         <div className="flex items-center gap-2">
                           {activeSubTab === "vehiculos" ? (
                             <button
@@ -6472,6 +6504,7 @@ export default function App() {
                             </button>
                           )}
                         </div>
+                        )}
                       </div>
 
                       {/* SUB-TAB 1: FLOTILLA VEHICULAR */}
@@ -6574,7 +6607,7 @@ export default function App() {
                                         </td>
                                         <td className="px-4 py-2.5 text-right whitespace-nowrap">
                                           <div className="flex items-center justify-end gap-1.5">
-                                            {(v.status === "Suspendido" || v.status === "Restringido" || v.permisoTemporal?.activo) && (
+                                            {currentUser?.role !== "hoa" && (v.status === "Suspendido" || v.status === "Restringido" || v.permisoTemporal?.activo) && (
                                               <button
                                                 type="button"
                                                 onClick={() => handleOpenGestionarCastigo(v)}
@@ -6598,23 +6631,27 @@ export default function App() {
                                               <IconFileText className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
                                               <span>Corbatín</span>
                                             </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => handleOpenEditarVehiculo(v)}
-                                              className="h-8 px-2.5 rounded-lg text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95 whitespace-nowrap"
-                                              title="Editar datos y cambiar estatus de acceso"
-                                            >
-                                              <IconEdit className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                                              <span>Editar</span>
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => setSelectedVehiculoParaEliminar(v)}
-                                              className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-all flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 shrink-0"
-                                              title="Eliminar vehículo"
-                                            >
-                                              <IconTrash className="w-3.5 h-3.5" />
-                                            </button>
+                                            {currentUser?.role !== "hoa" && (
+                                              <>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleOpenEditarVehiculo(v)}
+                                                  className="h-8 px-2.5 rounded-lg text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95 whitespace-nowrap"
+                                                  title="Editar datos y cambiar estatus de acceso"
+                                                >
+                                                  <IconEdit className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                                  <span>Editar</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setSelectedVehiculoParaEliminar(v)}
+                                                  className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-all flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 shrink-0"
+                                                  title="Eliminar vehículo"
+                                                >
+                                                  <IconTrash className="w-3.5 h-3.5" />
+                                                </button>
+                                              </>
+                                            )}
                                           </div>
                                         </td>
                                       </tr>
@@ -6787,11 +6824,11 @@ export default function App() {
                                         <td className="px-3 py-2.5 text-center">
                                           <button
                                             type="button"
-                                            onClick={() => handleToggleActivoTrabajador(t)}
-                                            disabled={Boolean(togglingTrabajadorIds[t.id_trabajador])}
-                                            className={`cursor-pointer inline-flex items-center justify-center transition-all ${togglingTrabajadorIds[t.id_trabajador] ? "opacity-50 pointer-events-none" : ""
+                                            onClick={() => currentUser?.role !== "hoa" && handleToggleActivoTrabajador(t)}
+                                            disabled={currentUser?.role === "hoa" || Boolean(togglingTrabajadorIds[t.id_trabajador])}
+                                            className={`inline-flex items-center justify-center transition-all ${currentUser?.role === "hoa" ? "cursor-default" : "cursor-pointer"} ${togglingTrabajadorIds[t.id_trabajador] ? "opacity-50 pointer-events-none" : ""
                                               }`}
-                                            title={t.activo ? "Clic para desactivar acceso" : "Clic para activar acceso"}
+                                            title={currentUser?.role === "hoa" ? "Solo lectura" : t.activo ? "Clic para desactivar acceso" : "Clic para activar acceso"}
                                           >
                                             {t.activo ? (
                                               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400 shadow-2xs transition-all">
@@ -6807,25 +6844,29 @@ export default function App() {
                                           </button>
                                         </td>
                                         <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                                          <div className="flex items-center justify-end gap-1.5">
-                                            <button
-                                              type="button"
-                                              onClick={() => handleOpenEditarTrabajador(t)}
-                                              className="h-8 px-2.5 rounded-lg text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95 whitespace-nowrap"
-                                              title="Modificar datos del trabajador"
-                                            >
-                                              <IconEdit className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                                              <span>Editar</span>
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => setSelectedTrabajadorParaEliminar(t)}
-                                              className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-all flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 shrink-0"
-                                              title="Eliminar trabajador"
-                                            >
-                                              <IconTrash className="w-3.5 h-3.5" />
-                                            </button>
-                                          </div>
+                                          {currentUser?.role !== "hoa" ? (
+                                            <div className="flex items-center justify-end gap-1.5">
+                                              <button
+                                                type="button"
+                                                onClick={() => handleOpenEditarTrabajador(t)}
+                                                className="h-8 px-2.5 rounded-lg text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95 whitespace-nowrap"
+                                                title="Modificar datos del trabajador"
+                                              >
+                                                <IconEdit className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                                <span>Editar</span>
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setSelectedTrabajadorParaEliminar(t)}
+                                                className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-all flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 shrink-0"
+                                                title="Eliminar trabajador"
+                                              >
+                                                <IconTrash className="w-3.5 h-3.5" />
+                                              </button>
+                                            </div>
+                                          ) : (
+                                            <span className="text-[11px] text-slate-400 font-medium">Solo lectura</span>
+                                          )}
                                         </td>
                                       </tr>
                                     ))}
@@ -7172,7 +7213,7 @@ export default function App() {
                 </div>
               )}
 
-              {currentUser.role === "supervisor" && (
+              {(currentUser.role === "supervisor" || currentUser.role === "hoa") && (
                 <div ref={supervisorNavRef} className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80 shadow-xs relative">
                   {/* 1. DIRECTORIO (DROPDOWN) */}
                   <div className="relative">
@@ -7528,9 +7569,9 @@ export default function App() {
                 </div>
                 <div
                   className="text-[10px] sm:text-[11px] text-slate-500 font-mono truncate"
-                  title={currentUser.role === "admin" ? "Administrador de Sistemas" : currentUser.role === "supervisor" ? "Supervisor de Seguridad HOA" : currentUser.role === "contabilidad" ? "Contabilidad & Finanzas HOA" : currentUser.role === "contratista" ? (currentUser.empresaNombre || "Empresa Contratista") : (currentUser.turno ? `Oficial (${currentUser.turno})` : "Oficial de Caseta Principal")}
+                  title={currentUser.role === "admin" ? "Administrador de Sistemas" : currentUser.role === "supervisor" ? "Supervisor de Seguridad HOA" : currentUser.role === "hoa" ? "Usuario HOA (Solo Lectura)" : currentUser.role === "contabilidad" ? "Contabilidad & Finanzas HOA" : currentUser.role === "contratista" ? (currentUser.empresaNombre || "Empresa Contratista") : (currentUser.turno ? `Oficial (${currentUser.turno})` : "Oficial de Caseta Principal")}
                 >
-                  {currentUser.role === "admin" ? "Administrador" : currentUser.role === "supervisor" ? "Supervisor HOA" : currentUser.role === "contabilidad" ? "Contabilidad" : currentUser.role === "contratista" ? (currentUser.empresaNombre || "Contratista") : (currentUser.turno ? `Oficial (${currentUser.turno})` : "Oficial de Caseta")}
+                  {currentUser.role === "admin" ? "Administrador" : currentUser.role === "supervisor" ? "Supervisor HOA" : currentUser.role === "hoa" ? "HOA (Solo Lectura)" : currentUser.role === "contabilidad" ? "Contabilidad" : currentUser.role === "contratista" ? (currentUser.empresaNombre || "Contratista") : (currentUser.turno ? `Oficial (${currentUser.turno})` : "Oficial de Caseta")}
                 </div>
               </div>
 
@@ -7661,7 +7702,7 @@ export default function App() {
             </div>
           )}
 
-          {currentUser.role === "supervisor" && (
+          {(currentUser.role === "supervisor" || currentUser.role === "hoa") && (
             <div className="md:hidden border-t border-slate-200/80 bg-slate-50/95 px-3 py-2 overflow-x-auto no-scrollbar">
               <div className="flex gap-1 min-w-max bg-slate-200/90 p-1 rounded-xl mx-auto">
                 <button
@@ -7832,7 +7873,7 @@ export default function App() {
                   <div className="rounded-2xl border bg-white shadow-sm overflow-hidden" style={{ borderColor: "var(--color-border)" }}>
                     <div className="px-5 py-4 border-b bg-slate-50 flex items-center justify-between" style={{ borderColor: "var(--color-border)" }}>
                       <div>
-                        <h2 className="font-bold text-sm text-slate-800">Supervisores HOA Creados por Sistemas</h2>
+                        <h2 className="font-bold text-sm text-slate-800">Supervisores y Usuarios HOA Creados por Sistemas</h2>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
@@ -7841,7 +7882,7 @@ export default function App() {
                           style={{ background: "var(--color-primary)" }}
                         >
                           <IconUserPlus className="w-3.5 h-3.5" />
-                          <span>Nuevo Supervisor</span>
+                          <span>Nuevo Supervisor / HOA</span>
                         </button>
                         <button
                           onClick={() => setShowCreateAdminModal(true)}
@@ -7862,10 +7903,19 @@ export default function App() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {users.filter(u => u.role === "supervisor").map((sup) => (
+                          {users.filter(u => u.role === "supervisor" || u.role === "hoa").map((sup) => (
                             <tr key={sup.id} className="hover:bg-slate-50">
                               <td className="px-5 py-3 font-mono text-xs font-bold text-slate-700">{sup.id}</td>
-                              <td className="px-5 py-3 font-bold text-xs text-slate-900">{sup.nombre}</td>
+                              <td className="px-5 py-3 font-bold text-xs text-slate-900">
+                                <div className="flex items-center gap-2">
+                                  <span>{sup.nombre}</span>
+                                  {sup.role === "hoa" && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#0D6E5F] border border-teal-200 uppercase">
+                                      HOA · Solo Lectura
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
                               <td className="px-5 py-3 font-mono text-xs text-slate-600">{sup.username}</td>
                               <td className="px-5 py-3 text-xs text-slate-600">{sup.email}</td>
                               <td className="px-5 py-3 text-xs text-slate-500">{sup.fechaCreacion}</td>
@@ -8003,6 +8053,7 @@ export default function App() {
                           <option value="todos">Todos los roles</option>
                           <option value="admin">Administrador</option>
                           <option value="supervisor">Supervisor</option>
+                          <option value="hoa">HOA (Solo Lectura)</option>
                           <option value="contratista">Contratista</option>
                           <option value="caseta">Caseta / Guardia</option>
                         </select>
@@ -8056,8 +8107,9 @@ export default function App() {
                                 <td className="px-5 py-3">
                                   <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold uppercase ${u.role === "admin" ? "bg-purple-50 text-purple-700 border border-purple-200" :
                                     u.role === "supervisor" ? "bg-blue-50 text-blue-700 border border-blue-200" :
-                                      u.role === "contratista" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
-                                        "bg-amber-50 text-amber-700 border border-amber-200"
+                                      u.role === "hoa" ? "bg-teal-50 text-[#0D6E5F] border border-teal-200" :
+                                        u.role === "contratista" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
+                                          "bg-amber-50 text-amber-700 border border-amber-200"
                                     }`}>
                                     {u.role}
                                   </span>
@@ -8156,12 +8208,12 @@ export default function App() {
           </main>
         )}
 
-        {/* SUPERVISOR */}
-        {currentUser.role === "supervisor" && (
+        {/* SUPERVISOR / HOA (SOLO LECTURA) */}
+        {(currentUser.role === "supervisor" || currentUser.role === "hoa") && (
           <main>
             <PageHero
-              title="Consola de Supervisión y Control HOA"
-              subtitle="Dictamen de infracciones móviles, resolución de apelaciones y asignación de proveedores/guardias"
+              title={currentUser.role === "hoa" ? "Consola de Supervisión HOA · Solo Lectura" : "Consola de Supervisión y Control HOA"}
+              subtitle={currentUser.role === "hoa" ? "Visualización de reportes, apelaciones, directorio, bitácora y reglamento (sin permisos de escritura)" : "Dictamen de infracciones móviles, resolución de apelaciones y asignación de proveedores/guardias"}
             />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6 min-h-[calc(100vh-16rem)]">
@@ -8257,6 +8309,7 @@ export default function App() {
                               <div className="text-[11px] text-amber-700 mt-1">Al aprobar, se aplicará la suspensión de acceso vehicular en caseta.</div>
                             </div>
 
+                            {currentUser.role !== "hoa" && (
                             <div className="flex gap-2 pt-2">
                               <button
                                 onClick={() => handleAprobarInfraccion(inf)}
@@ -8285,6 +8338,7 @@ export default function App() {
                                 Desestimar
                               </button>
                             </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -8526,6 +8580,7 @@ export default function App() {
                             </div>
 
                             {/* Acciones de Dictamen */}
+                            {currentUser.role !== "hoa" && (
                             <div className="flex flex-col sm:flex-row gap-3 pt-2 justify-end">
                               <button
                                 onClick={() => handleAceptarApelacion(s.id, "Apelación procedente. Se levanta la suspensión vehicular y se deja sin efectos la medida.")}
@@ -8564,6 +8619,7 @@ export default function App() {
                                 )}
                               </button>
                             </div>
+                            )}
                           </div>
                         </div>
                       );
@@ -8641,20 +8697,22 @@ export default function App() {
                         <h2 className="font-bold text-sm text-slate-800">Oficiales Asignados a Casetas</h2>
                         <p className="text-xs text-slate-500">Crea y asigna cuentas para guardias que operan en tablets de caseta.</p>
                       </div>
-                      <button
-                        onClick={() => {
-                          setNuevoGuardiaFoto("");
-                          setNuevoGuardiaFotoError("");
-                          setNuevoGuardiaPassword("");
-                          setShowNuevoGuardiaPassword(false);
-                          setShowCreateGuardiaModal(true);
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white transition-all hover:brightness-110 flex items-center gap-1.5 cursor-pointer shadow-sm"
-                        style={{ background: "var(--color-primary)" }}
-                      >
-                        <IconUserPlus className="w-3.5 h-3.5" />
-                        <span>Nuevo Oficial de Caseta</span>
-                      </button>
+                      {currentUser.role !== "hoa" && (
+                        <button
+                          onClick={() => {
+                            setNuevoGuardiaFoto("");
+                            setNuevoGuardiaFotoError("");
+                            setNuevoGuardiaPassword("");
+                            setShowNuevoGuardiaPassword(false);
+                            setShowCreateGuardiaModal(true);
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white transition-all hover:brightness-110 flex items-center gap-1.5 cursor-pointer shadow-sm"
+                          style={{ background: "var(--color-primary)" }}
+                        >
+                          <IconUserPlus className="w-3.5 h-3.5" />
+                          <span>Nuevo Oficial de Caseta</span>
+                        </button>
+                      )}
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
@@ -8717,11 +8775,11 @@ export default function App() {
                                 <td className="px-5 py-3">
                                   <button
                                     type="button"
-                                    onClick={() => handleToggleActivoUsuario(g)}
-                                    disabled={Boolean(togglingUserIds[g.id])}
-                                    className={`cursor-pointer group flex items-center gap-1.5 transition-all ${togglingUserIds[g.id] ? "opacity-50 pointer-events-none" : ""
+                                    onClick={() => currentUser.role !== "hoa" && handleToggleActivoUsuario(g)}
+                                    disabled={currentUser.role === "hoa" || Boolean(togglingUserIds[g.id])}
+                                    className={`group flex items-center gap-1.5 transition-all ${currentUser.role === "hoa" ? "cursor-default" : "cursor-pointer"} ${togglingUserIds[g.id] ? "opacity-50 pointer-events-none" : ""
                                       }`}
-                                    title={g.activo !== false ? "Clic para desactivar oficial (Poner Inactivo)" : "Clic para activar oficial (Poner En Servicio)"}
+                                    title={currentUser.role === "hoa" ? "Solo lectura" : g.activo !== false ? "Clic para desactivar oficial (Poner Inactivo)" : "Clic para activar oficial (Poner En Servicio)"}
                                   >
                                     {g.activo !== false ? (
                                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400 shadow-sm transition-all">
@@ -8737,26 +8795,30 @@ export default function App() {
                                   </button>
                                 </td>
                                 <td className="px-5 py-3">
-                                  <div className="flex items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleAbrirEditarGuardia(g)}
-                                      className="p-1.5 rounded-lg text-blue-600 bg-blue-50 hover:bg-blue-600 hover:text-white transition-all cursor-pointer border border-blue-200 flex items-center justify-center shadow-2xs hover:shadow-xs"
-                                      title="Editar oficial de caseta"
-                                      aria-label={`Editar oficial ${g.nombre}`}
-                                    >
-                                      <IconEdit className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setSelectedGuardiaParaEliminar(g)}
-                                      className="p-1.5 rounded-lg text-red-600 bg-red-50 hover:bg-red-600 hover:text-white transition-all cursor-pointer border border-red-200 flex items-center justify-center shadow-2xs hover:shadow-xs"
-                                      title="Eliminar oficial de caseta permanentemente"
-                                      aria-label={`Eliminar oficial ${g.nombre}`}
-                                    >
-                                      <IconTrash className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
+                                  {currentUser.role !== "hoa" ? (
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAbrirEditarGuardia(g)}
+                                        className="p-1.5 rounded-lg text-blue-600 bg-blue-50 hover:bg-blue-600 hover:text-white transition-all cursor-pointer border border-blue-200 flex items-center justify-center shadow-2xs hover:shadow-xs"
+                                        title="Editar oficial de caseta"
+                                        aria-label={`Editar oficial ${g.nombre}`}
+                                      >
+                                        <IconEdit className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedGuardiaParaEliminar(g)}
+                                        className="p-1.5 rounded-lg text-red-600 bg-red-50 hover:bg-red-600 hover:text-white transition-all cursor-pointer border border-red-200 flex items-center justify-center shadow-2xs hover:shadow-xs"
+                                        title="Eliminar oficial de caseta permanentemente"
+                                        aria-label={`Eliminar oficial ${g.nombre}`}
+                                      >
+                                        <IconTrash className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="text-[11px] text-slate-400 font-medium">Solo lectura</span>
+                                  )}
                                 </td>
                               </tr>
                             ))
@@ -8787,6 +8849,7 @@ export default function App() {
                   onSave={handleGuardarReglamentoSupervisor}
                   onResetDefaults={handleResetReglamentoSupervisor}
                   isSaving={isSavingReglamento}
+                  readOnly={currentUser.role === "hoa"}
                 />
               )}
 
@@ -9110,6 +9173,7 @@ export default function App() {
                                 <span>Imprimir Pool</span>
                               </button>
 
+                              {currentUser.role !== "hoa" && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -9137,6 +9201,7 @@ export default function App() {
                                 </svg>
                                 <span>Emitir Corbatín(es)</span>
                               </button>
+                              )}
                             </div>
                           </div>
 
@@ -9485,6 +9550,7 @@ export default function App() {
                                         </p>
                                       </div>
 
+                                      {currentUser.role !== "hoa" && (
                                       <div className="flex items-center gap-2">
                                         {isDisponible ? (
                                           <button
@@ -9535,6 +9601,7 @@ export default function App() {
                                           </div>
                                         )}
                                       </div>
+                                      )}
                                     </div>
 
                                     {/* Previsualizador Visual en Vivo del Corbatín Físico */}
@@ -9745,7 +9812,7 @@ export default function App() {
                                             </td>
                                             <td className="px-5 py-3 text-right">
                                               <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                                {isDisp ? (
+                                                {currentUser.role !== "hoa" && (isDisp ? (
                                                   <button
                                                     type="button"
                                                     onClick={() => handleAbrirModalVincular(c)}
@@ -9786,7 +9853,7 @@ export default function App() {
                                                       <span>Liberar</span>
                                                     </button>
                                                   </>
-                                                )}
+                                                ))}
 
                                                 <button
                                                   type="button"
@@ -13545,15 +13612,28 @@ export default function App() {
                     </div>
                   )}
                   <h3 className="text-sm font-bold text-slate-900 uppercase">
-                    {isAdminModal ? "Crear Cuenta de Administrador" : "Crear Cuenta de Supervisor HOA"}
+                    {isAdminModal ? "Crear Cuenta de Administrador" : "Crear Cuenta Supervisor / HOA"}
                   </h3>
                 </div>
                 <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-sm cursor-pointer p-1">✕</button>
               </div>
               <form onSubmit={isAdminModal ? handleGuardarNuevoAdmin : handleGuardarNuevoSupervisor} className="space-y-3">
+                {!isAdminModal && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Tipo de Cuenta *</label>
+                    <select
+                      name="rolDestino"
+                      defaultValue="SUPERVISOR"
+                      className="w-full rounded-xl px-3 py-2 text-sm border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E5F]/20 font-semibold text-slate-800"
+                    >
+                      <option value="SUPERVISOR">Supervisor HOA (Lectura y Escritura)</option>
+                      <option value="HOA">Usuario HOA (Solo Lectura)</option>
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    {isAdminModal ? "Nombre Completo del Administrador *" : "Nombre Completo del Supervisor *"}
+                    {isAdminModal ? "Nombre Completo del Administrador *" : "Nombre Completo *"}
                   </label>
                   <input
                     name="nombre"
@@ -13607,7 +13687,7 @@ export default function App() {
                         <span>Guardando...</span>
                       </>
                     ) : (
-                      <span>{isAdminModal ? "Guardar Administrador" : "Guardar Supervisor"}</span>
+                      <span>{isAdminModal ? "Guardar Administrador" : "Guardar Cuenta"}</span>
                     )}
                   </button>
                 </div>

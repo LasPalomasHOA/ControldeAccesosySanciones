@@ -66,8 +66,8 @@ router.put('/vigente/contenido', requireRole('admin', 'supervisor'), async (req,
   }
 });
 
-// POST /api/reglamentos/aceptar - Firmar/Aceptar reglamento
-router.post('/aceptar', async (req, res) => {
+// POST /api/reglamentos/aceptar - Firmar/Aceptar reglamento (excluye roles de solo lectura como HOA/Contabilidad)
+router.post('/aceptar', requireRole('admin', 'supervisor', 'proveedor', 'contratista'), async (req, res) => {
   try {
     const { id_reglamento, id_empresa, id_usuario, firma_nombre } = req.body;
     const userRole = (req.user?.rol || '').toLowerCase();
