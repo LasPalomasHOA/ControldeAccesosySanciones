@@ -70,7 +70,12 @@ app.use(cors({
 
     const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
     const isLocalOrigin = !isProd && (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:'));
-    const isAllowed = allowedOrigins.includes(origin) || isLocalOrigin;
+    const isVercelProject = origin.endsWith('.vercel.app') && (
+      origin.includes('las-palomas') ||
+      origin.includes('controldeacceso') ||
+      (process.env.VERCEL_URL && origin.includes(process.env.VERCEL_URL))
+    );
+    const isAllowed = allowedOrigins.includes(origin) || isVercelProject || isLocalOrigin;
 
     if (isAllowed) {
       return callback(null, true);
