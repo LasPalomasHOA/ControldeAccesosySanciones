@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const { seedDatabase } = require('../seedData.cjs');
 
@@ -6,14 +7,14 @@ const { seedDatabase } = require('../seedData.cjs');
  * POST /api/seed - Sembrar datos base iniciales protegido
  * Seguridad:
  * 1. Deshabilitado por defecto en producción a menos que se configure explícitamente ALLOW_SEED=true
- * 2. Requiere cabecera 'X-Seed-Secret' coincidente con variable de entorno o clave maestra
+ * 2. Requiere cabecera 'X-Seed-Secret' coincidente con variable de entorno ADMIN_SEED_SECRET
  * 3. Si se solicita 'force: true', requiere obligatoriamente 'X-Confirm-Force-Wipe: CONFIRMAR_REINICIO_TOTAL'
  */
 router.post('/', async (req, res) => {
   const isProduction = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
   const allowSeed = process.env.ALLOW_SEED === 'true';
-  const adminSecret = process.env.ADMIN_SEED_SECRET || 'las_palomas_admin_seed_2026';
-  const providedKey = req.headers['x-seed-secret'] || req.query.secret;
+  const adminSecret = process.env.ADMIN_SEED_SECRET;
+  const providedKey = req.headers['x-seed-secret'];
 
   // 1. Bloqueo en producción
   if (isProduction && !allowSeed) {
@@ -23,8 +24,17 @@ router.post('/', async (req, res) => {
     });
   }
 
-  // 2. Validación de clave secreta administrativa
-  if (!providedKey || providedKey !== adminSecret) {
+  // 2. Validación de clave secreta administrativa (sin fallback hardcodeado ni query string)
+  if (!adminSecret || !providedKey || typeof providedKey !== 'string') {
+    return res.status(403).json({
+      error: 'Acceso no autorizado: Se requiere ADMIN_SEED_SECRET configurado y cabecera X-Seed-Secret válida.',
+      code: 'INVALID_SEED_KEY'
+    });
+  }
+
+  const a = Buffer.from(providedKey);
+  const b = Buffer.from(adminSecret);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return res.status(403).json({
       error: 'Acceso no autorizado: Se requiere la cabecera X-Seed-Secret válida para sembrar datos.',
       code: 'INVALID_SEED_KEY'

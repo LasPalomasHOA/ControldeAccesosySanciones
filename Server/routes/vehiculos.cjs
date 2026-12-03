@@ -21,6 +21,12 @@ router.get('/', async (req, res) => {
     if (id_empresa) where.id_empresa = id_empresa;
     if (estatus_acceso) where.estatus_acceso = estatus_acceso;
 
+    const userRole = (req.user?.rol || '').toLowerCase();
+    if (userRole === 'proveedor' || userRole === 'contratista') {
+      if (!req.user?.id_empresa) return res.json([]);
+      where.id_empresa = req.user.id_empresa;
+    }
+
     const parsedLimit = Math.min(parseInt(String(limit || ''), 10) || 500, 1000);
     const parsedOffset = parseInt(String(offset || ''), 10) || 0;
 
@@ -234,6 +240,11 @@ router.get('/:id', async (req, res) => {
     });
 
     if (!vehiculo) return res.status(404).json({ error: 'Vehículo no encontrado' });
+    const userRole = (req.user?.rol || '').toLowerCase();
+    if ((userRole === 'proveedor' || userRole === 'contratista') &&
+        (!req.user?.id_empresa || Number(vehiculo.id_empresa) !== Number(req.user.id_empresa))) {
+      return res.status(403).json({ error: 'Acceso denegado: este vehículo no pertenece a tu empresa contratista.' });
+    }
     const plain = vehiculo.get({ plain: true });
     res.json({
       ...plain,

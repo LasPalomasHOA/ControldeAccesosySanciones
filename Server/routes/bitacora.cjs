@@ -172,7 +172,7 @@ router.post('/', requireRole('admin', 'supervisor', 'caseta', 'guardia'), async 
 
     // Resolver identificadores numéricos de forma directa para evitar consultas previas innecesarias
     const finalCasetaId = (id_caseta && !isNaN(Number(id_caseta))) ? Number(id_caseta) : 1;
-    const finalUsuarioId = (id_usuario && !isNaN(Number(id_usuario))) ? Number(id_usuario) : 1;
+    const finalUsuarioId = req.user?.id_usuario ? Number(req.user.id_usuario) : ((id_usuario && !isNaN(Number(id_usuario))) ? Number(id_usuario) : 1);
     const finalVehiculoId = (id_vehiculo && !isNaN(Number(id_vehiculo))) ? Number(id_vehiculo) : null;
     const finalConductorId = (id_conductor && !isNaN(Number(id_conductor))) ? Number(id_conductor) : null;
     const finalCorbatinId = (id_corbatin && !isNaN(Number(id_corbatin))) ? Number(id_corbatin) : null;

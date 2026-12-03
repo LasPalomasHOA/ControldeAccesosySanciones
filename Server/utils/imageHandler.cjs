@@ -6,13 +6,13 @@ const { createClient } = require('@supabase/supabase-js');
 const SUPABASE_URL =
   process.env.SUPABASE_URL ||
   process.env.EXPO_PUBLIC_SUPABASE_URL ||
-  'https://iocpmwzyvkangytybcwh.supabase.co';
+  null;
 
 const SUPABASE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.SUPABASE_ANON_KEY ||
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlvY3Btd3p5dmthbmd5dHliY3doIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzNzE1NzIsImV4cCI6MjEwMzk0NzU3Mn0.uT4roJ_izoNZmwGqEg6HrlZqEtB5hZ0Drd3qVwC3xXA';
+  null;
 
 let supabase = null;
 if (SUPABASE_URL && SUPABASE_KEY) {
@@ -93,23 +93,38 @@ function resolveFotoToDataUrl(fotoUrl) {
   return str;
 }
 
+function isValidPdfBuffer(buffer) {
+  return Buffer.isBuffer(buffer) && buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+}
+
+function isValidImageBuffer(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return false;
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return true;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return true;
+  // GIF: GIF8
+  if (buffer.subarray(0, 4).toString('ascii') === 'GIF8') return true;
+  // WEBP: RIFF....WEBP
+  if (buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP') return true;
+  return false;
+}
+
 /**
  * Comprime un Buffer de imagen a WebP optimizado (800px max, calidad 65%)
  */
 async function comprimirBuffer(buffer, maxWidth = 800, quality = 65) {
-  try {
-    return await /** @type {any} */ (sharp)(buffer)
-      .resize({
-        width: maxWidth,
-        fit: 'inside',
-        withoutEnlargement: true,
-      })
-      .webp({ quality })
-      .toBuffer();
-  } catch (err) {
-    console.warn('[imageHandler] Error en compresión sharp, usando buffer original:', err.message);
-    return buffer;
+  if (!isValidImageBuffer(buffer)) {
+    throw new Error('Formato de imagen no válido o no soportado');
   }
+  return await /** @type {any} */ (sharp)(buffer)
+    .resize({
+      width: maxWidth,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    .webp({ quality })
+    .toBuffer();
 }
 
 /**
@@ -228,6 +243,11 @@ async function saveBase64Image(dataString, prefix = 'img', options = {}) {
       return null;
     }
 
+    if (!isValidPdfBuffer(buffer)) {
+      console.warn('[imageHandler] Archivo rechazado: no tiene firma mágica PDF válida.');
+      return null;
+    }
+
     const fileName = `${prefix}_${timestamp}_${randomSuffix}.pdf`;
 
     if (supabase && buffer) {
@@ -262,10 +282,16 @@ async function saveBase64Image(dataString, prefix = 'img', options = {}) {
     return resolveFotoToDataUrl(str);
   }
 
-  // 4. Comprimir a WebP (máx 800px, calidad 65%)
+  // 4. Validar y comprimir a WebP (máx 800px, calidad 65%)
   const maxWidth = options.maxWidth || 800;
   const quality = options.quality || 65;
-  const compressedBuffer = await comprimirBuffer(buffer, maxWidth, quality);
+  let compressedBuffer;
+  try {
+    compressedBuffer = await comprimirBuffer(buffer, maxWidth, quality);
+  } catch (imgErr) {
+    console.warn('[imageHandler] Imagen rechazada por validación/compresión:', imgErr.message);
+    return null;
+  }
   const fileName = `${prefix}_${timestamp}_${randomSuffix}.webp`;
 
   // 5. Subir a Supabase Storage

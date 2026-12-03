@@ -7,6 +7,17 @@ const { signToken } = require('../utils/jwt.cjs');
 const { checkLoginRateLimit, recordFailedLogin, clearFailedLogins } = require('../middlewares/rateLimiter.cjs');
 const { requireAuth, requireRole } = require('../middlewares/auth.cjs');
 
+function setSessionCookie(res, token) {
+  const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+  res.cookie('hoa_token', token, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: '/'
+  });
+}
+
 // POST /api/usuarios/login - Autenticación con contraseña cifrada (bcrypt), protección de fuerza bruta y emisión de JWT
 router.post('/login', checkLoginRateLimit, async (req, res) => {
   try {
@@ -76,7 +87,7 @@ router.post('/login', checkLoginRateLimit, async (req, res) => {
       }
     }
 
-    // Generar JWT firmado con datos de sesión
+    // Generar JWT firmado con datos de sesión y establecer cookie HttpOnly
     const token = signToken({
       id_usuario: plain.id_usuario,
       correo: plain.correo,
@@ -84,6 +95,7 @@ router.post('/login', checkLoginRateLimit, async (req, res) => {
       id_rol: plain.id_rol,
       id_empresa: plain.id_empresa
     });
+    setSessionCookie(res, token);
 
     res.json({
       ...plain,
@@ -100,6 +112,12 @@ router.post('/login', checkLoginRateLimit, async (req, res) => {
     console.error('Error en login:', error);
     res.status(500).json({ error: 'Error al procesar inicio de sesión', details: error.message });
   }
+});
+
+// POST /api/usuarios/logout - Limpiar cookie de sesión HttpOnly
+router.post('/logout', (req, res) => {
+  res.clearCookie('hoa_token', { path: '/' });
+  res.json({ success: true });
 });
 
 // GET /api/usuarios/verificar-sesion/:id - Consulta ultraligera (< 500 bytes) protegida por sesión
@@ -198,7 +216,7 @@ router.get('/verificar-sesion/:id', requireAuth, async (req, res) => {
       }
     }
 
-    // Generar o refrescar token de sesión
+    // Generar o refrescar token de sesión y cookie HttpOnly
     const token = signToken({
       id_usuario: plain.id_usuario,
       correo: plain.correo,
@@ -206,6 +224,7 @@ router.get('/verificar-sesion/:id', requireAuth, async (req, res) => {
       id_rol: plain.id_rol,
       id_empresa: plain.id_empresa
     });
+    setSessionCookie(res, token);
 
     res.json({
       ...plain,
@@ -225,10 +244,22 @@ router.get('/verificar-sesion/:id', requireAuth, async (req, res) => {
   }
 });
 
-// GET /api/usuarios - Listar todos los usuarios (Requiere Autenticación)
+// GET /api/usuarios - Listar usuarios (Requiere Autenticación; contratistas solo ven su empresa)
 router.get('/', requireAuth, async (req, res) => {
   try {
+    const userRole = (req.user?.rol || '').toLowerCase();
+    const isProveedor = userRole === 'proveedor' || userRole === 'contratista';
+    const whereClause = {};
+    if (isProveedor) {
+      if (req.user?.id_empresa) {
+        whereClause.id_empresa = req.user.id_empresa;
+      } else {
+        whereClause.id_usuario = req.user?.id_usuario;
+      }
+    }
+
     const usuarios = await db.Usuario.findAll({
+      where: whereClause,
       attributes: { exclude: ['password_hash'] },
       include: [
         { model: db.Rol, as: 'rol' },
@@ -328,7 +359,10 @@ router.post('/', requireAuth, requireRole('admin', 'supervisor'), async (req, re
 
     const finalFotoUrl = foto_url ? await saveBase64Image(foto_url, 'usuario') : null;
 
-    const rawPassword = password || password_hash || '123456';
+    const rawPassword = password || password_hash;
+    if (!rawPassword || typeof rawPassword !== 'string' || rawPassword.trim().length < 8) {
+      return res.status(400).json({ error: 'La contraseña es obligatoria y debe tener al menos 8 caracteres.' });
+    }
     const hash = bcrypt.hashSync(rawPassword, 10);
 
     const nuevo = await db.Usuario.create({
@@ -375,6 +409,9 @@ router.put('/:id', requireAuth, requireRole('admin', 'supervisor'), async (req, 
     if (nombre !== undefined) usuario.nombre = nombre;
     if (correo !== undefined) usuario.correo = correo;
     if (password !== undefined && password.trim() !== '') {
+      if (password.trim().length < 8) {
+        return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 8 caracteres.' });
+      }
       usuario.password_hash = bcrypt.hashSync(password, 10);
     }
     if (activo !== undefined) usuario.activo = activo;

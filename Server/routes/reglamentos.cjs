@@ -70,8 +70,19 @@ router.put('/vigente/contenido', requireRole('admin', 'supervisor'), async (req,
 router.post('/aceptar', async (req, res) => {
   try {
     const { id_reglamento, id_empresa, id_usuario, firma_nombre } = req.body;
-    if (!id_empresa || !id_usuario) {
+    const userRole = (req.user?.rol || '').toLowerCase();
+    const isProveedor = userRole === 'proveedor' || userRole === 'contratista';
+    const targetUsuarioId = req.user?.id_usuario ? Number(req.user.id_usuario) : Number(id_usuario);
+    const targetEmpresaId = isProveedor
+      ? Number(req.user?.id_empresa || id_empresa)
+      : Number(id_empresa);
+
+    if (!targetEmpresaId || !targetUsuarioId) {
       return res.status(400).json({ error: 'id_empresa e id_usuario son obligatorios' });
+    }
+
+    if (isProveedor && req.user?.id_empresa && id_empresa && Number(id_empresa) !== Number(req.user.id_empresa)) {
+      return res.status(403).json({ error: 'Acceso denegado: no puedes aceptar el reglamento en nombre de otra empresa.' });
     }
 
     let regId = id_reglamento;
@@ -82,8 +93,8 @@ router.post('/aceptar', async (req, res) => {
 
     const nuevaAceptacion = await db.AceptacionReglamento.create({
       id_reglamento: regId,
-      id_empresa,
-      id_usuario,
+      id_empresa: targetEmpresaId,
+      id_usuario: targetUsuarioId,
       aceptado: true,
       fecha_hora: new Date(),
       firma_nombre: firma_nombre || 'Firma Electrónica'

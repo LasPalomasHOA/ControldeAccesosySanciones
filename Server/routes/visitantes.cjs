@@ -260,7 +260,7 @@ router.post('/', requireRole('admin', 'supervisor', 'caseta', 'guardia'), async 
           id_vehiculo: null,
           id_corbatin: null,
           id_conductor: null,
-          id_usuario: 1,
+          id_usuario: req.user?.id_usuario ? Number(req.user.id_usuario) : 1,
           num_pasajeros: pasajerosFinal,
           fecha: hoyFecha,
           hora_entrada: ahora,

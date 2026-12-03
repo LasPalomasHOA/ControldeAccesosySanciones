@@ -24,13 +24,20 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Cabeceras HTTP de Seguridad (Equivalente Helmet)
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https:; frame-ancestors 'self';"
+  );
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
 
@@ -52,28 +59,23 @@ if (process.env.APP_URL) {
 if (process.env.VERCEL_URL) {
   allowedOrigins.push(`https://${process.env.VERCEL_URL}`);
 }
+if (process.env.CORS_ORIGINS) {
+  process.env.CORS_ORIGINS.split(',').map(s => s.trim()).filter(Boolean).forEach(o => allowedOrigins.push(o));
+}
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Permitir peticiones sin origen (same-origin, Postman, curl local, proxies internos)
+    // Permitir peticiones sin origen (same-origin, proxies internos)
     if (!origin) return callback(null, true);
 
-    const isVercelProject = origin.endsWith('.vercel.app') && (
-      origin.includes('las-palomas') ||
-      origin.includes('controldeacceso') ||
-      (process.env.VERCEL_URL && origin.includes(process.env.VERCEL_URL))
-    );
-
-    const isAllowed =
-      allowedOrigins.includes(origin) ||
-      isVercelProject ||
-      origin.includes('localhost') ||
-      origin.includes('127.0.0.1');
+    const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+    const isLocalOrigin = !isProd && (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:'));
+    const isAllowed = allowedOrigins.includes(origin) || isLocalOrigin;
 
     if (isAllowed) {
       return callback(null, true);
     }
-    return callback(new Error(`Acceso bloqueado por política CORS: El origen ${origin} no está autorizado.`));
+    return callback(new Error('Acceso bloqueado por política CORS: origen no autorizado.'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -99,16 +101,17 @@ const staticUploadsDirs = [
 
 staticUploadsDirs.forEach(dir => {
   if (fs.existsSync(dir)) {
-    app.use('/uploads', express.static(dir));
+    app.use('/uploads', requireAuth, express.static(dir));
   }
 });
 
-// Ruta explícita GET /uploads/:filename para garantizar entrega en Vercel
-app.get('/uploads/:filename', (req, res, next) => {
+// Ruta explícita GET /uploads/:filename protegida por autenticación
+app.get('/uploads/:filename', requireAuth, (req, res, next) => {
   const filename = path.basename(req.params.filename);
   for (const dir of staticUploadsDirs) {
     const fullPath = path.join(dir, filename);
     if (fs.existsSync(fullPath)) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       return res.sendFile(fullPath);
     }
   }
@@ -278,11 +281,10 @@ app.use(async (req, res, next) => {
       await ensureDbInit();
     } catch (err) {
       console.error(`⚠️ Petición a ${req.path} no procesada: BD no disponible (${err.message})`);
+      const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
       return res.status(503).json({
-        error: 'Error de conexión con la base de datos PostgreSQL / Supabase',
-        details: err.message,
-        path: req.path,
-        hint: 'Verifica la variable CUSTOM_DB_URL en el panel de Vercel (Project Settings -> Environment Variables)'
+        error: 'Servicio temporalmente no disponible por error de base de datos.',
+        ...(isProd ? {} : { details: err.message, path: req.path })
       });
     }
   }
@@ -352,10 +354,10 @@ app.use((err, req, res, next) => {
   if (res.headersSent) {
     return next(err);
   }
+  const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
   res.status(500).json({
     error: 'Error interno en el servidor',
-    message: err.message || 'Error no especificado',
-    path: req.originalUrl
+    ...(isProd ? {} : { message: err.message || 'Error no especificado', path: req.originalUrl })
   });
 });
 

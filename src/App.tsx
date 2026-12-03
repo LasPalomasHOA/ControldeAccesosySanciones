@@ -2890,6 +2890,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    fetch("/api/usuarios/logout", { method: "POST" }).catch(() => {});
     try {
       sessionStorage.removeItem("hoa_session_user");
       sessionStorage.removeItem("hoa_session_admin_tab");

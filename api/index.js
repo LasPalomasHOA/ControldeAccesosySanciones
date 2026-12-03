@@ -65,13 +65,10 @@ export default function handler(req, res) {
   } catch (err) {
     console.error('Fatal Serverless handler error:', err);
     if (!res.headersSent) {
+      const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
       res.status(500).json({
         error: 'Error crítico en inicialización serverless',
-        message: err.message,
-        stack: err.stack,
-        cwd: process.cwd(),
-        dirname: __dirname,
-        filesInCwd: fs.existsSync(process.cwd()) ? fs.readdirSync(process.cwd()) : []
+        ...(isProd ? {} : { message: err.message })
       });
     }
   }

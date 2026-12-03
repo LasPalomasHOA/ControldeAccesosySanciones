@@ -16,7 +16,16 @@ router.get('/', async (req, res) => {
     const trabTable = schema ? `"${schema}"."trabajadores"` : `"trabajadores"`;
     const vehTable = schema ? `"${schema}"."vehiculos"` : `"vehiculos"`;
 
+    const userRole = (req.user?.rol || '').toLowerCase();
+    const isProveedor = userRole === 'proveedor' || userRole === 'contratista';
+    const whereClause = {};
+    if (isProveedor) {
+      if (!req.user?.id_empresa) return res.json([]);
+      whereClause.id_empresa = req.user.id_empresa;
+    }
+
     const empresas = await db.Empresa.findAll({
+      where: whereClause,
       attributes: {
         include: [
           [
@@ -73,6 +82,11 @@ router.get('/', async (req, res) => {
 // GET /api/empresas/:id - Obtener empresa por ID
 router.get('/:id', async (req, res) => {
   try {
+    const userRole = (req.user?.rol || '').toLowerCase();
+    if ((userRole === 'proveedor' || userRole === 'contratista') &&
+        (!req.user?.id_empresa || Number(req.params.id) !== Number(req.user.id_empresa))) {
+      return res.status(403).json({ error: 'Acceso denegado: no puedes consultar datos de otra empresa.' });
+    }
     const empresa = await db.Empresa.findByPk(req.params.id, {
       include: [
         { model: db.Trabajador, as: 'trabajadores', attributes: ['id_trabajador', 'nombre', 'apellidos', 'telefono', 'activo'], separate: true },

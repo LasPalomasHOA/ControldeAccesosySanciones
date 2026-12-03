@@ -1,5 +1,31 @@
 const { verifyToken } = require('../utils/jwt.cjs');
 
+function extractCookieToken(req) {
+  const cookieHeader = req.headers?.cookie;
+  if (!cookieHeader || typeof cookieHeader !== 'string') return null;
+  const cookies = cookieHeader.split(';');
+  for (const c of cookies) {
+    const idx = c.indexOf('=');
+    if (idx === -1) continue;
+    const name = c.slice(0, idx).trim();
+    if (name === 'hoa_token') {
+      return decodeURIComponent(c.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+function extractToken(req) {
+  const authHeader = req.headers.authorization;
+  if (authHeader) {
+    const parts = authHeader.split(' ');
+    if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') {
+      return parts[1];
+    }
+  }
+  return extractCookieToken(req);
+}
+
 /**
  * Middleware para validar el JWT de sesión en las rutas protegidas de la API
  */
@@ -9,17 +35,8 @@ function requireAuth(req, res, next) {
     return next();
   }
 
-  // 1. Extraer token de cabecera Authorization o parámetro query
-  let rawToken = null;
-  const authHeader = req.headers.authorization;
-  if (authHeader) {
-    const parts = authHeader.split(' ');
-    if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') {
-      rawToken = parts[1];
-    }
-  } else if (req.query?.token) {
-    rawToken = req.query.token;
-  }
+  // 1. Extraer token de cabecera Authorization Bearer o cookie HttpOnly hoa_token
+  const rawToken = extractToken(req);
 
   // 2. Si se proporcionó token, validarlo
   if (rawToken) {
@@ -30,15 +47,7 @@ function requireAuth(req, res, next) {
     }
   }
 
-  // 3. Si no hay token o es inválido:
-  // En entorno local de desarrollo permitir GET únicamente si NODE_ENV !== 'production' Y se solicita desde entorno local
-  const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
-  const isLocalDev = !isProd && (req.hostname === 'localhost' || req.hostname === '127.0.0.1');
-  if (req.method === 'GET' && isLocalDev) {
-    return next();
-  }
-
-  // En cualquier otro caso (peticiones externas, llamadas de alteración de datos POST/PUT/DELETE):
+  // 3. Rechazar cualquier petición sin token válido
   if (!rawToken) {
     return res.status(401).json({
       error: 'Acceso no autorizado: Se requiere token de sesión Bearer',
@@ -56,16 +65,7 @@ function requireAuth(req, res, next) {
  * Middleware opcional para rutas que pueden beneficiarse de conocer al usuario si está autenticado
  */
 function optionalAuth(req, res, next) {
-  let rawToken = null;
-  const authHeader = req.headers.authorization;
-  if (authHeader) {
-    const parts = authHeader.split(' ');
-    if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') {
-      rawToken = parts[1];
-    }
-  } else if (req.query?.token) {
-    rawToken = req.query.token;
-  }
+  const rawToken = extractToken(req);
 
   if (rawToken) {
     const decoded = verifyToken(rawToken);

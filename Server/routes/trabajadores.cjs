@@ -3,13 +3,19 @@ const router = express.Router();
 const db = require('../models/index.cjs');
 const { saveBase64Image, resolveFotoToDataUrl } = require('../utils/imageHandler.cjs');
 
-// GET /api/trabajadores - Listar todos los trabajadores (o filtrar por id_empresa)
+// GET /api/trabajadores - Listar todos los trabajadores (o filtrar por id_empresa; contratistas solo ven su empresa)
 router.get('/', async (req, res) => {
   try {
     const { id_empresa, activo } = req.query;
     const where = {};
     if (id_empresa) where.id_empresa = id_empresa;
     if (activo !== undefined) where.activo = activo === 'true';
+
+    const userRole = (req.user?.rol || '').toLowerCase();
+    if (userRole === 'proveedor' || userRole === 'contratista') {
+      if (!req.user?.id_empresa) return res.json([]);
+      where.id_empresa = req.user.id_empresa;
+    }
 
     const trabajadores = await db.Trabajador.findAll({
       where,
@@ -68,9 +74,16 @@ router.get('/:id/documento/:tipo', async (req, res) => {
     const { id, tipo } = req.params;
     const cleanTipo = String(tipo || '').toLowerCase().replace(/\.pdf$/i, '');
     const col = cleanTipo === 'seguro' ? 'comprobante_seguro_url' : 'dc3_documento_url';
-    const trab = await db.Trabajador.findByPk(id, { attributes: [col] });
-    const raw = trab ? trab[col] : null;
+    const trab = await db.Trabajador.findByPk(id, { attributes: ['id_empresa', col] });
+    if (!trab) return res.status(404).send('Trabajador no encontrado');
 
+    const userRole = (req.user?.rol || '').toLowerCase();
+    if ((userRole === 'proveedor' || userRole === 'contratista') &&
+        (!req.user?.id_empresa || Number(trab.id_empresa) !== Number(req.user.id_empresa))) {
+      return res.status(403).send('Acceso denegado: este documento no pertenece a tu empresa contratista.');
+    }
+
+    const raw = trab[col];
     if (!raw) return res.status(404).send('Documento no encontrado');
     if (raw.startsWith('http://') || raw.startsWith('https://')) {
       return res.redirect(raw);
@@ -78,12 +91,19 @@ router.get('/:id/documento/:tipo', async (req, res) => {
 
     const match = raw.match(/^data:([^;]+);base64,(.+)$/);
     if (match) {
+      const mime = match[1].toLowerCase().trim();
+      const allowedMimes = new Set(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+      if (!allowedMimes.has(mime)) {
+        return res.status(415).send('Tipo de documento no permitido');
+      }
       const buffer = Buffer.from(match[2], 'base64');
-      res.setHeader('Content-Type', match[1]);
-      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Content-Type', mime);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
       return res.send(buffer);
     }
-    res.send(raw);
+    res.status(400).send('Formato de documento no válido');
   } catch (error) {
     res.status(500).send('Error al cargar documento');
   }
@@ -123,6 +143,11 @@ router.get('/:id', async (req, res) => {
 
     if (!trabajador) {
       return res.status(404).json({ error: 'Trabajador no encontrado' });
+    }
+    const userRole = (req.user?.rol || '').toLowerCase();
+    if ((userRole === 'proveedor' || userRole === 'contratista') &&
+        (!req.user?.id_empresa || Number(trabajador.id_empresa) !== Number(req.user.id_empresa))) {
+      return res.status(403).json({ error: 'Acceso denegado: este trabajador no pertenece a tu empresa contratista.' });
     }
     const plain = trabajador.get({ plain: true });
     res.json({

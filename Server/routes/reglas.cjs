@@ -45,7 +45,8 @@ let columnCheckDone = false;
 async function ensureColumnExists() {
   if (columnCheckDone) return;
   try {
-    const schema = db.sequelize?.options?.define?.schema || 'control_acceso';
+    const rawSchema = db.sequelize?.options?.define?.schema || 'control_acceso';
+    const schema = /^[a-zA-Z0-9_]+$/.test(rawSchema) ? rawSchema : 'control_acceso';
     await db.sequelize.query(`
       ALTER TABLE IF EXISTS "${schema}".reglas_reincidencia 
       ADD COLUMN IF NOT EXISTS horas_suspension INTEGER DEFAULT 0;
@@ -187,8 +188,8 @@ router.put('/', requireRole('admin', 'supervisor'), async (req, res) => {
   }
 });
 
-// PUT /api/reglas/:id - Actualización de una regla específica
-router.put('/:id', async (req, res) => {
+// PUT /api/reglas/:id - Actualización de una regla específica (Requiere Admin/Supervisor)
+router.put('/:id', requireRole('admin', 'supervisor'), async (req, res) => {
   try {
     await ensureColumnExists();
     const id = req.params.id;

@@ -29,8 +29,8 @@ function getNextDay7AMLocal(baseDate = new Date()) {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 7, 0, 0, 0);
 }
 
-// GET /api/reportes/stream - Canal SSE para actualizaciones en vivo
-router.get('/stream', (req, res) => {
+// GET /api/reportes/stream - Canal SSE para actualizaciones en vivo (Requiere Autenticación)
+router.get('/stream', requireAuth, (req, res) => {
   if (process.env.VERCEL) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -69,21 +69,30 @@ router.get('/stream', (req, res) => {
   });
 });
 
-// GET /api/reportes - Listar reportes de infracciones (limitado a 100 más recientes)
+// GET /api/reportes - Listar reportes de infracciones (limitado a 100 más recientes; contratistas solo ven su empresa)
 router.get('/', requireAuth, async (req, res) => {
   try {
+    const userRole = (req.user?.rol || '').toLowerCase();
+    const isProveedor = userRole === 'proveedor' || userRole === 'contratista';
+    const vehiculoInclude = {
+      model: db.Vehiculo,
+      as: 'vehiculo',
+      attributes: ['id_vehiculo', 'placas', 'marca', 'modelo', 'color', 'id_empresa'],
+      include: [
+        { model: db.Empresa, as: 'empresa', attributes: ['id_empresa', 'razon_social', 'telefono'] },
+        { model: db.Corbatin, as: 'corbatines', attributes: ['id_corbatin', 'numero', 'estatus'], separate: true }
+      ]
+    };
+    if (isProveedor) {
+      if (!req.user?.id_empresa) return res.json([]);
+      vehiculoInclude.where = { id_empresa: req.user.id_empresa };
+      vehiculoInclude.required = true;
+    }
+
     const reportes = await db.ReporteInfraccion.findAll({
       limit: 100,
       include: [
-        {
-          model: db.Vehiculo,
-          as: 'vehiculo',
-          attributes: ['id_vehiculo', 'placas', 'marca', 'modelo', 'color'],
-          include: [
-            { model: db.Empresa, as: 'empresa', attributes: ['id_empresa', 'razon_social', 'telefono'] },
-            { model: db.Corbatin, as: 'corbatines', attributes: ['id_corbatin', 'numero', 'estatus'], separate: true }
-          ]
-        },
+        vehiculoInclude,
         { model: db.Corbatin, as: 'corbatin', attributes: ['id_corbatin', 'numero', 'estatus'] },
         { model: db.CatalogoInfraccion, as: 'infraccion', attributes: ['id_infraccion', 'id_reglamento', 'codigo', 'nombre', 'descripcion', 'categoria', 'activo'] },
         { model: db.Usuario, as: 'agente', attributes: ['id_usuario', 'nombre', 'correo'] },
@@ -100,22 +109,22 @@ router.get('/', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/reportes - Crear reporte de infracción con prevención de duplicados
-router.post('/', requireAuth, async (req, res) => {
+// POST /api/reportes - Crear reporte de infracción con prevención de duplicados (Caseta / Guardia / Agente / Supervisor / Admin)
+router.post('/', requireAuth, requireRole('admin', 'supervisor', 'caseta', 'guardia', 'agente'), async (req, res) => {
   try {
     const {
       id_vehiculo,
       id_corbatin,
       id_infraccion,
-      id_usuario,
       ubicacion_texto,
       descripcion_hechos,
       evidencia_url,
       evidencias_urls,
       evidencias
     } = req.body;
+    const id_usuario = req.user?.id_usuario ? Number(req.user.id_usuario) : req.body.id_usuario;
     if (!id_vehiculo || !id_infraccion || !id_usuario) {
-      return res.status(400).json({ error: 'id_vehiculo, id_infraccion e id_usuario son obligatorios' });
+      return res.status(400).json({ error: 'id_vehiculo e id_infraccion son obligatorios' });
     }
 
     // Normalizar todas las evidencias recibidas (1, 2, 3...) sin duplicar URLs

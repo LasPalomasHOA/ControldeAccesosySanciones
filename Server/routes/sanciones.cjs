@@ -4,14 +4,20 @@ const db = require('../models/index.cjs');
 const events = require('../events.cjs');
 const { saveBase64Image } = require('../utils/imageHandler.cjs');
 const { cargarMapaReglas, calcularFechasSancion } = require('../utils/sancionReglas.cjs');
+const { requireRole } = require('../middlewares/auth.cjs');
 
-// GET /api/sanciones - Listar todas las sanciones con soporte para apelaciones (limitado a 100)
+// GET /api/sanciones - Listar sanciones (contratistas solo ven las de su empresa)
 router.get('/', async (req, res) => {
   try {
     const { id_vehiculo } = req.query;
     const where = {};
     if (id_vehiculo) {
       where.id_vehiculo = id_vehiculo;
+    }
+    const userRole = (req.user?.rol || '').toLowerCase();
+    if (userRole === 'proveedor' || userRole === 'contratista') {
+      if (!req.user?.id_empresa) return res.json([]);
+      where.id_empresa = req.user.id_empresa;
     }
 
     const sanciones = await db.Sancion.findAll({
@@ -371,10 +377,16 @@ router.put('/:id', async (req, res) => {
 });
 
 // POST /api/sanciones/:id/evidencias - Agregar evidencias adicionales a una sanción (vía su reporte)
-router.post('/:id/evidencias', async (req, res) => {
+router.post('/:id/evidencias', requireRole('admin', 'supervisor', 'caseta', 'guardia', 'agente', 'proveedor', 'contratista'), async (req, res) => {
   try {
     const sancion = await db.Sancion.findByPk(req.params.id);
     if (!sancion) return res.status(404).json({ error: 'Sanción no encontrada' });
+
+    const userRole = (req.user?.rol || '').toLowerCase();
+    if ((userRole === 'proveedor' || userRole === 'contratista') &&
+        (!req.user?.id_empresa || Number(sancion.id_empresa) !== Number(req.user.id_empresa))) {
+      return res.status(403).json({ error: 'Acceso denegado: esta sanción no pertenece a tu empresa contratista.' });
+    }
 
     let rawFotos = [];
     if (Array.isArray(req.body.evidencias)) rawFotos.push(...req.body.evidencias);
