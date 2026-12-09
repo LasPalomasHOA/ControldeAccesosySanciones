@@ -12682,18 +12682,43 @@ export default function App() {
 
                 return (
                   <div className="rounded-2xl border overflow-hidden bg-white shadow-sm space-y-0" style={{ borderColor: "var(--color-border)" }}>
-                    {/* Header y Filtros */}
-                    <div className="px-5 py-4 border-b bg-slate-50 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3" style={{ borderColor: "var(--color-border)" }}>
-                      <div className="flex flex-wrap items-center gap-3">
-                        <h2 className="font-bold text-sm sm:text-base text-slate-800">Bitácora Oficial de Accesos en Caseta</h2>
-                        <span className="text-xs text-slate-500 font-mono bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-2xs">
-                          {filteredBitacora.length === bitacora.length ? `${bitacora.length} registros` : `${filteredBitacora.length} de ${bitacora.length} registros`}
-                        </span>
+                    {/* Header y Filtros (2 filas fijas para evitar saltos al cambiar de filtro) */}
+                    <div className="px-5 py-3.5 border-b bg-slate-50 space-y-3" style={{ borderColor: "var(--color-border)" }}>
+                      {/* Fila 1: Título + Contador a la izquierda, Exportar Excel a la derecha */}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <h2 className="font-bold text-sm sm:text-base text-slate-800 whitespace-nowrap">Bitácora Oficial de Accesos en Caseta</h2>
+                          <span className="text-xs text-slate-500 font-mono bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-2xs whitespace-nowrap">
+                            {filteredBitacora.length === bitacora.length ? `${bitacora.length} registros` : `${filteredBitacora.length} de ${bitacora.length} registros`}
+                          </span>
+                        </div>
+
+                        {/* Botón Único de Exportación a Excel */}
+                        <button
+                          type="button"
+                          onClick={handleExportarBitacoraExcel}
+                          disabled={isGeneratingBitacoraExcel || bitacora.length === 0}
+                          className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-[#0D6E5F] hover:bg-[#0A5448] shadow-sm hover:shadow flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                          title="Exportar reporte de bitácora formateado en Microsoft Excel (.xlsx)"
+                        >
+                          {isGeneratingBitacoraExcel ? (
+                            <>
+                              <IconSpinner className="w-3.5 h-3.5 text-emerald-200 animate-spin" />
+                              <span>Generando Excel...</span>
+                            </>
+                          ) : (
+                            <>
+                              <IconFileSpreadsheet className="w-3.5 h-3.5 text-emerald-200" />
+                              <span>Exportar a Excel (.xlsx)</span>
+                            </>
+                          )}
+                        </button>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2.5">
+                      {/* Fila 2: Buscador a la izquierda, Filtros de Estado fijos a la derecha */}
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
                         {/* Buscador Rápido */}
-                        <div className="relative min-w-[220px] flex-1 sm:flex-none">
+                        <div className="relative w-full sm:w-72">
                           <IconSearch className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                           <input
                             type="text"
@@ -12720,16 +12745,16 @@ export default function App() {
                           )}
                         </div>
 
-                        {/* Filtro de Estado */}
-                        <div className="flex items-center rounded-xl border border-slate-300 bg-white p-0.5 text-xs font-semibold">
+                        {/* Filtro de Estado (font-bold constante para cero desplazamiento horizontal) */}
+                        <div className="flex items-center rounded-xl border border-slate-300 bg-white p-0.5 text-xs font-bold shrink-0 overflow-x-auto">
                           <button
                             type="button"
                             onClick={() => {
                               setCasetaBitacoraStatusFilter("todos");
                               setCasetaBitacoraPage(1);
                             }}
-                            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${casetaBitacoraStatusFilter === "todos"
-                              ? "bg-slate-800 text-white font-bold shadow-2xs"
+                            className={`px-3 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${casetaBitacoraStatusFilter === "todos"
+                              ? "bg-slate-800 text-white shadow-2xs"
                               : "text-slate-600 hover:text-slate-900"
                               }`}
                           >
@@ -12741,8 +12766,8 @@ export default function App() {
                               setCasetaBitacoraStatusFilter("dentro");
                               setCasetaBitacoraPage(1);
                             }}
-                            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${casetaBitacoraStatusFilter === "dentro"
-                              ? "bg-amber-500 text-white font-bold shadow-2xs"
+                            className={`px-3 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${casetaBitacoraStatusFilter === "dentro"
+                              ? "bg-amber-500 text-white shadow-2xs"
                               : "text-slate-600 hover:text-slate-900"
                               }`}
                           >
@@ -12754,8 +12779,8 @@ export default function App() {
                               setCasetaBitacoraStatusFilter("salida");
                               setCasetaBitacoraPage(1);
                             }}
-                            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${casetaBitacoraStatusFilter === "salida"
-                              ? "bg-emerald-600 text-white font-bold shadow-2xs"
+                            className={`px-3 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${casetaBitacoraStatusFilter === "salida"
+                              ? "bg-emerald-600 text-white shadow-2xs"
                               : "text-slate-600 hover:text-slate-900"
                               }`}
                           >
@@ -12767,35 +12792,14 @@ export default function App() {
                               setCasetaBitacoraStatusFilter("visitantes");
                               setCasetaBitacoraPage(1);
                             }}
-                            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${casetaBitacoraStatusFilter === "visitantes"
-                              ? "bg-blue-600 text-white font-bold shadow-2xs"
+                            className={`px-3 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${casetaBitacoraStatusFilter === "visitantes"
+                              ? "bg-blue-600 text-white shadow-2xs"
                               : "text-slate-600 hover:text-slate-900"
                               }`}
                           >
                             Visitantes ({totalVisitantes})
                           </button>
                         </div>
-
-                        {/* Botón Único de Exportación a Excel */}
-                        <button
-                          type="button"
-                          onClick={handleExportarBitacoraExcel}
-                          disabled={isGeneratingBitacoraExcel || bitacora.length === 0}
-                          className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-[#0D6E5F] hover:bg-[#0A5448] shadow-sm hover:shadow flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                          title="Exportar reporte de bitácora formateado en Microsoft Excel (.xlsx)"
-                        >
-                          {isGeneratingBitacoraExcel ? (
-                            <>
-                              <IconSpinner className="w-3.5 h-3.5 text-emerald-200 animate-spin" />
-                              <span>Generando Excel...</span>
-                            </>
-                          ) : (
-                            <>
-                              <IconFileSpreadsheet className="w-3.5 h-3.5 text-emerald-200" />
-                              <span>Exportar a Excel (.xlsx)</span>
-                            </>
-                          )}
-                        </button>
                       </div>
                     </div>
 
