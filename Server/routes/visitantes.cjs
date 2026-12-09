@@ -55,9 +55,8 @@ router.get('/', async (req, res) => {
     // Incorporar primero los datos directos de la tabla "visitantes"
     for (const v of rawVisitantes) {
       const pl = String(v.placas || '').trim().toUpperCase();
-      const corb = Number(v.corbatin_num || 1);
+      const corb = Number(v.corbatin_num || 0);
       const f = v.fecha ? String(v.fecha).split('T')[0] : '';
-      const key = `${pl}_${corb}_${f}`;
 
       let salidaSync = v.hora_salida;
       let bitacoraIdSync = v.id_bitacora;
@@ -90,6 +89,8 @@ router.get('/', async (req, res) => {
           }).catch(() => {});
         }
       }
+
+      const key = bitacoraIdSync ? `bit_${bitacoraIdSync}` : `vis_${v.id}`;
 
       registrosMap.set(key, {
         id: String(v.id || Math.random()),
@@ -127,9 +128,9 @@ router.get('/', async (req, res) => {
       const mDestino = obs.match(/Destino:\s*([^|\]]+)/i);
 
       const pl = (mPlacas ? mPlacas[1].trim() : (b.vehiculo_placas || '')).toUpperCase();
-      const corb = mCorb ? parseInt(mCorb[1], 10) : 1;
+      const corb = mCorb ? parseInt(mCorb[1], 10) : 0;
       const f = b.fecha ? String(b.fecha).split('T')[0] : (b.hora_entrada ? new Date(b.hora_entrada).toISOString().split('T')[0] : '');
-      const key = `${pl}_${corb}_${f}`;
+      const key = `bit_${b.id_acceso}`;
 
       if (!registrosMap.has(key)) {
         registrosMap.set(key, {
@@ -190,54 +191,15 @@ router.post('/', requireRole('admin', 'supervisor', 'caseta', 'guardia'), async 
       id_bitacora
     } = req.body;
 
-    if (!nombre_conductor || !marca || !modelo || !placas || !corbatin_num) {
+    if (!nombre_conductor || !marca || !modelo || !placas) {
       return res.status(400).json({
-        error: 'Nombre del chofer, marca, modelo, placas y número de corbatín son obligatorios.'
+        error: 'Nombre del chofer, marca, modelo y placas son obligatorios.'
       });
     }
 
     const ahora = new Date();
     const hoyFecha = ahora.toISOString().split('T')[0];
-    const numCorb = parseInt(corbatin_num, 10);
-
-    // Validación diaria: regla de 1 día sin reusar corbatín, EXCEPTO si los 30 ya fueron usados hoy
-    try {
-      const [rowsCount] = await db.sequelize.query(`
-        SELECT COUNT(DISTINCT corbatin_num) as total_usados
-        FROM "${schema}"."visitantes"
-        WHERE fecha = :fecha AND corbatin_num BETWEEN 1 AND 30
-      `, { replacements: { fecha: hoyFecha } }).catch(() => [[]]);
-
-      const totalUsadosHoy = Number(rowsCount?.[0]?.total_usados || 0);
-
-      if (totalUsadosHoy < 30) {
-        // Aún quedan corbatines del 1 al 30 sin entregar hoy: regla estricta de no repetición
-        const [rowsUsado] = await db.sequelize.query(`
-          SELECT id, nombre_conductor, placas FROM "${schema}"."visitantes"
-          WHERE corbatin_num = :corb AND fecha = :fecha
-          LIMIT 1
-        `, { replacements: { corb: numCorb, fecha: hoyFecha } }).catch(() => [[]]);
-
-        if (rowsUsado && rowsUsado.length > 0) {
-          return res.status(400).json({
-            error: `El Corbatín #${numCorb} ya fue utilizado hoy (${hoyFecha}) por ${rowsUsado[0].nombre_conductor} (${rowsUsado[0].placas}). Debe durar 1 día sin entregarse para volver a asignarse, a excepción de que los 30 corbatines del día ya estén agotados.`
-          });
-        }
-      } else {
-        // Excepción: Los 30 corbatines ya se usaron hoy. Se permite reutilizar, pero no si sigue actualmente dentro
-        const [rowsActivo] = await db.sequelize.query(`
-          SELECT id, nombre_conductor, placas FROM "${schema}"."visitantes"
-          WHERE corbatin_num = :corb AND fecha = :fecha AND hora_salida IS NULL
-          LIMIT 1
-        `, { replacements: { corb: numCorb, fecha: hoyFecha } }).catch(() => [[]]);
-
-        if (rowsActivo && rowsActivo.length > 0) {
-          return res.status(400).json({
-            error: `El Corbatín #${numCorb} se encuentra actualmente dentro con ${rowsActivo[0].nombre_conductor} (${rowsActivo[0].placas}). Debe registrarse su salida antes de poder reasignarlo.`
-          });
-        }
-      }
-    } catch (chkErr) { }
+    const numCorb = corbatin_num ? (parseInt(corbatin_num, 10) || 0) : 0;
 
     const anioFinal = String(año || anio || '').trim();
     const choferFinal = String(nombre_conductor).trim();
@@ -254,7 +216,7 @@ router.post('/', requireRole('admin', 'supervisor', 'caseta', 'guardia'), async 
     // Si aún no tiene id_bitacora, crearlo también en BitacoraAcceso
     if (!finalBitacoraId) {
       try {
-        const obsBitacora = `[VISITANTE] Chofer: ${choferFinal} | Marca: ${marcaFinal} | Modelo: ${modeloFinal} | Año: ${anioFinal || "S/A"} | Placas: ${placasFinal} | Color: ${colorFinal || "S/C"} | Corbatín: #${numCorb} | Destino: ${destinoFinal || "Visita general"}${obsFinal ? ` | Obs: ${obsFinal}` : ""}`;
+        const obsBitacora = `[VISITANTE] Chofer: ${choferFinal} | Marca: ${marcaFinal} | Modelo: ${modeloFinal} | Año: ${anioFinal || "S/A"} | Placas: ${placasFinal} | Color: ${colorFinal || "S/C"} | Destino: ${destinoFinal || "Visita general"}${obsFinal ? ` | Obs: ${obsFinal}` : ""}`;
         const nuevoAcceso = await db.BitacoraAcceso.create({
           id_caseta: 1,
           id_vehiculo: null,

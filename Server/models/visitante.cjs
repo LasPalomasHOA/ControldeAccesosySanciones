@@ -37,7 +37,8 @@ const Visitante = sequelize.define(
     },
     corbatin_num: {
       type: DataTypes.INTEGER,
-      allowNull: false
+      allowNull: true,
+      defaultValue: 0
     },
     destino: {
       type: DataTypes.STRING(255),

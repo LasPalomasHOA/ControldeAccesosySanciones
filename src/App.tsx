@@ -895,7 +895,6 @@ export default function App() {
   const [casetaVisitanteAnio, setCasetaVisitanteAnio] = useState("");
   const [casetaVisitantePlacas, setCasetaVisitantePlacas] = useState("");
   const [casetaVisitanteColor, setCasetaVisitanteColor] = useState("");
-  const [casetaVisitanteCorbatin, setCasetaVisitanteCorbatin] = useState("");
   const [casetaVisitanteDestino, setCasetaVisitanteDestino] = useState("");
   const [casetaVisitantePasajeros, setCasetaVisitantePasajeros] = useState("");
   const [casetaVisitanteObservaciones, setCasetaVisitanteObservaciones] = useState("");
@@ -964,108 +963,6 @@ export default function App() {
     );
   }, [currentCasetaCorbatinVerde, bitacora, casetaPlacasVerde]);
 
-  // Detección de corbatines físicos de visitante (1 al 30) utilizados el día de hoy (Regla: no reutilizables el mismo día)
-  const corbatinesVisitanteUsadosHoy = useMemo(() => {
-    const mapa = new Map<number, { conductor: string; placas: string; hora: string; vehiculo: string; estado: string }>();
-    const hoyStr = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
-
-    // 1. Revisar bitácora de accesos
-    for (const b of bitacora) {
-      const obs = String(b.observaciones || "");
-      const trab = String(b.trabajos || "");
-      const isVis = obs.includes("[VISITANTE]") || trab.includes("Visita") || (b as any).tipo === "Visitante" || b.tipoAcceso === "Visitante" || b.empresaNombre === "Visitante";
-      if (!isVis) continue;
-
-      const fechaB = b.fecha || (b.raw_hora_entrada ? b.raw_hora_entrada.split("T")[0] : (b.created_at ? new Date(b.created_at).toLocaleDateString("en-CA") : ""));
-      if (fechaB !== hoyStr) continue;
-
-      let num: number | null = null;
-      const matchCorb = obs.match(/Corbat[íi]n:\s*#?([0-9]+)/i);
-      if (matchCorb && matchCorb[1]) {
-        num = parseInt(matchCorb[1], 10);
-      } else if (b.corbatinNum && b.corbatinNum !== "—") {
-        num = parseInt(String(b.corbatinNum).replace(/[^0-9]/g, ""), 10);
-      }
-
-      let vehDesc = "";
-      if (obs.includes("Vehículo:")) {
-        const mVeh = obs.match(/Veh[íi]culo:\s*([^|\]]+)/i);
-        if (mVeh && mVeh[1]) vehDesc = mVeh[1].trim();
-      }
-
-      if (num && num >= 1 && num <= 30) {
-        mapa.set(num, {
-          conductor: b.conductor || "Visitante",
-          placas: b.placas || "",
-          hora: b.horaEntrada || "",
-          vehiculo: vehDesc || b.color || "",
-          estado: b.estado || (b.horaSalida ? "Salida Registrada" : "Dentro")
-        });
-      }
-    }
-
-    // 2. Revisar lista de visitantes registrados
-    for (const v of visitantesList) {
-      const fechaV = v.fecha || (v.hora_entrada ? String(v.hora_entrada).split("T")[0] : (v.created_at ? new Date(v.created_at).toLocaleDateString("en-CA") : ""));
-      if (fechaV !== hoyStr) continue;
-      const num = Number(v.corbatin_num);
-      if (num && num >= 1 && num <= 30 && !mapa.has(num)) {
-        mapa.set(num, {
-          conductor: v.nombre_conductor || "Visitante",
-          placas: v.placas || "",
-          hora: v.hora_entrada || "",
-          vehiculo: `${v.marca || ""} ${v.modelo || ""}`.trim(),
-          estado: v.hora_salida ? "Salida Registrada" : "Dentro"
-        });
-      }
-    }
-
-    return mapa;
-  }, [bitacora, visitantesList]);
-
-  // Total de corbatines agotados hoy (los 30 números físicos ya fueron entregados)
-  const todosCorbatinesAgotadosHoy = useMemo(() => {
-    return corbatinesVisitanteUsadosHoy.size >= 30;
-  }, [corbatinesVisitanteUsadosHoy]);
-
-  // Siguiente corbatín disponible automáticamente para hoy (del 1 al 30)
-  const corbatinAutoDisponible = useMemo(() => {
-    // 1. Prioridad: Buscar el número menor (1 al 30) que NO se haya entregado hoy
-    for (let i = 1; i <= 30; i++) {
-      if (!corbatinesVisitanteUsadosHoy.has(i)) {
-        return String(i);
-      }
-    }
-    // 2. EXCEPCIÓN: Si los 30 corbatines ya fueron entregados hoy, se permite reutilizar
-    // Buscamos el menor cuyo vehículo ya haya registrado salida (estado !== "Dentro")
-    for (let i = 1; i <= 30; i++) {
-      const info = corbatinesVisitanteUsadosHoy.get(i);
-      if (info && info.estado !== "Dentro") {
-        return String(i);
-      }
-    }
-    return "";
-  }, [corbatinesVisitanteUsadosHoy]);
-
-  // Auto-seleccionar el corbatín disponible automáticamente en el combobox
-  useEffect(() => {
-    if (casetaModoAcceso === "visitante") {
-      const numActual = Number(casetaVisitanteCorbatin);
-
-      if (!casetaVisitanteCorbatin) {
-        setCasetaVisitanteCorbatin(corbatinAutoDisponible);
-      } else if (!todosCorbatinesAgotadosHoy && corbatinesVisitanteUsadosHoy.has(numActual)) {
-        // Si aún no se agotan los 30 y el seleccionado ya fue entregado hoy, reajustar al disponible
-        setCasetaVisitanteCorbatin(corbatinAutoDisponible);
-      } else if (todosCorbatinesAgotadosHoy) {
-        // Si los 30 ya se agotaron, verificar que el seleccionado no siga actualmente dentro
-        const info = corbatinesVisitanteUsadosHoy.get(numActual);
-        if (info && info.estado === "Dentro") {
-          setCasetaVisitanteCorbatin(corbatinAutoDisponible);
-        }
-      }
-    }
-  }, [casetaModoAcceso, corbatinAutoDisponible, corbatinesVisitanteUsadosHoy, todosCorbatinesAgotadosHoy]);
   const empresaTrabajadores = selectedEmpresaId
     ? trabajadores.filter((t) => (t.id_empresa === selectedEmpresaId || t.empresaNombre === currentEmpresa?.nombre) && t.activo !== false)
     : trabajadores.filter((t) => t.activo !== false);
@@ -4018,39 +3915,13 @@ export default function App() {
         const anio = casetaVisitanteAnio.trim();
         const placas = casetaVisitantePlacas.trim().toUpperCase();
         const color = casetaVisitanteColor.trim();
-        const corbNum = parseInt(casetaVisitanteCorbatin, 10);
 
         if (!choferNom || !marca || !modelo || !placas) {
           showToast("Nombre del chofer, marca, modelo y placas son obligatorios.", "error", "Datos Incompletos");
           return;
         }
 
-        if (isNaN(corbNum) || corbNum < 1 || corbNum > 30) {
-          showToast("Debes contar con un número de corbatín válido del 1 al 30.", "error", "Corbatín Requerido");
-          return;
-        }
-
-        const todosAgotadosHoy = corbatinesVisitanteUsadosHoy.size >= 30;
-        if (corbatinesVisitanteUsadosHoy.has(corbNum)) {
-          const ocup = corbatinesVisitanteUsadosHoy.get(corbNum);
-          if (!todosAgotadosHoy) {
-            showToast(
-              `El Corbatín #${corbNum} ya fue utilizado el día de hoy por ${ocup?.conductor} (${ocup?.placas}). Para evitar duplicidad, debe transcurrir 1 día sin entregarse (a menos que los 30 números del día ya estén agotados).`,
-              "warning",
-              "Corbatín Ya Usado Hoy"
-            );
-            return;
-          } else if (ocup?.estado === "Dentro") {
-            showToast(
-              `El Corbatín #${corbNum} se encuentra actualmente dentro con ${ocup?.conductor} (${ocup?.placas}). Debe registrarse su salida antes de poder reasignarlo hoy.`,
-              "warning",
-              "Vehículo Aún Adentro"
-            );
-            return;
-          }
-        }
-
-        const obsVis = `[VISITANTE] Chofer: ${choferNom} | Marca: ${marca} | Modelo: ${modelo} | Año: ${anio || "S/A"} | Placas: ${placas} | Color: ${color || "S/C"} | Corbatín: #${corbNum} | Destino: ${casetaVisitanteDestino.trim() || "Visita general"}${casetaVisitanteObservaciones ? ` | Obs: ${casetaVisitanteObservaciones.trim()}` : ""}`;
+        const obsVis = `[VISITANTE] Chofer: ${choferNom} | Marca: ${marca} | Modelo: ${modelo} | Año: ${anio || "S/A"} | Placas: ${placas} | Color: ${color || "S/C"} | Destino: ${casetaVisitanteDestino.trim() || "Visita general"}${casetaVisitanteObservaciones ? ` | Obs: ${casetaVisitanteObservaciones.trim()}` : ""}`;
 
         // 1. Registrar acceso en bitácora
         const bitacoraRes = await api.registrarAcceso({
@@ -4076,7 +3947,6 @@ export default function App() {
             anio: anio || "",
             placas: placas,
             color: color || "",
-            corbatin_num: corbNum,
             destino: casetaVisitanteDestino.trim() || "Visita general",
             pasajeros: Math.max(0, Number(casetaVisitantePasajeros) || 0),
             observaciones: casetaVisitanteObservaciones.trim() || null,
@@ -4097,7 +3967,6 @@ export default function App() {
         setCasetaVisitanteAnio("");
         setCasetaVisitantePlacas("");
         setCasetaVisitanteColor("");
-        setCasetaVisitanteCorbatin("");
         setCasetaVisitanteDestino("");
         setCasetaVisitantePasajeros("");
         setCasetaVisitanteObservaciones("");
@@ -4105,7 +3974,7 @@ export default function App() {
         setCasetaHoraSalida("");
         setCasetaSuccessMsg(true);
         setTimeout(() => setCasetaSuccessMsg(false), 4000);
-        showToast(`Ingreso de visitante autorizado: ${choferNom} (${marca} ${modelo} · ${placas}) - Corbatín #${corbNum}.`, "success", "Visitante Registrado");
+        showToast(`Ingreso de visitante autorizado: ${choferNom} (${marca} ${modelo} · ${placas}).`, "success", "Visitante Registrado");
         return;
       }
 
@@ -6948,7 +6817,7 @@ export default function App() {
       if (filterVisitantesEstado === "salida" && isDentro) return false;
 
       if (!q) return true;
-      const matchText = `${v.id || ""} ${v.nombre_conductor || ""} ${v.marca || ""} ${v.modelo || ""} ${v.placas || ""} ${v.color || ""} ${v.destino || ""} ${v.corbatin_num || ""}`.toLowerCase();
+      const matchText = `${v.id || ""} ${v.nombre_conductor || ""} ${v.marca || ""} ${v.modelo || ""} ${v.placas || ""} ${v.color || ""} ${v.destino || ""}`.toLowerCase();
       return matchText.includes(q);
     });
 
@@ -6966,7 +6835,7 @@ export default function App() {
                 <span>Directorio y Registro de Vehículos Visitantes</span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Historial y control de vehículos particulares, choferes y asignación de corbatines físicos del 1 al 30.
+                Historial y control de vehículos particulares, choferes y visitas registradas en caseta.
               </p>
             </div>
             <button
@@ -6980,8 +6849,8 @@ export default function App() {
             </button>
           </div>
 
-          {/* 4 STATS CARDS */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* 3 STATS CARDS */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Visitantes</span>
               <span className="text-xl font-mono font-extrabold text-slate-800">{visitantesList.length}</span>
@@ -6993,10 +6862,6 @@ export default function App() {
             <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
               <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Salidas Registradas</span>
               <span className="text-xl font-mono font-extrabold text-emerald-900">{totalSalida}</span>
-            </div>
-            <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200">
-              <span className="text-[11px] font-bold text-teal-700 uppercase tracking-wider block">Corbatines Usados Hoy</span>
-              <span className="text-xl font-mono font-extrabold text-teal-900">{corbatinesVisitanteUsadosHoy.size} <span className="text-xs font-sans text-teal-700 font-semibold">/ 30</span></span>
             </div>
           </div>
         </div>
@@ -7011,7 +6876,7 @@ export default function App() {
                 type="text"
                 value={searchVisitantes}
                 onChange={(e) => setSearchVisitantes(e.target.value)}
-                placeholder="Buscar por placa, chofer, marca, modelo, corbatín o destino..."
+                placeholder="Buscar por placa, chofer, marca, modelo o destino..."
                 className="w-full h-9 pl-9 pr-3 text-xs rounded-xl border border-slate-300 bg-white outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 shadow-2xs font-medium"
               />
             </div>
@@ -7049,21 +6914,19 @@ export default function App() {
           <div className="overflow-x-hidden overflow-y-auto max-h-[620px]">
             <table className="w-full table-fixed text-xs">
               <colgroup>
-                <col className="w-[5%]" />
                 <col className="w-[6%]" />
-                <col className="w-[10%]" />
-                <col className="w-[19%]" />
-                <col className="w-[16%]" />
+                <col className="w-[11%]" />
+                <col className="w-[21%]" />
+                <col className="w-[17%]" />
                 <col className="w-[9%]" />
                 <col className="w-[8%]" />
-                <col className="w-[11%]" />
+                <col className="w-[12%]" />
                 <col className="w-[8%]" />
                 <col className="w-[8%]" />
               </colgroup>
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[11px] shadow-2xs">
                 <tr>
                   <th className="px-1.5 py-3 text-center">Folio</th>
-                  <th className="px-1 py-3 text-center">Corbatín</th>
                   <th className="px-2 py-3 text-left">Placas</th>
                   <th className="px-2 py-3 text-left">
                     <div>Vehículo</div>
@@ -7080,7 +6943,7 @@ export default function App() {
               <tbody className="divide-y divide-slate-100">
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="px-4 py-12 text-center text-slate-400">
+                    <td colSpan={9} className="px-4 py-12 text-center text-slate-400">
                       <IconCar className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                       <p className="font-semibold text-xs">No se encontraron vehículos visitantes registrados.</p>
                     </td>
@@ -7094,11 +6957,6 @@ export default function App() {
                     return (
                       <tr key={v.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="px-1.5 py-2.5 font-mono text-center font-bold text-slate-700 whitespace-nowrap">#{v.id}</td>
-                        <td className="px-1 py-2.5 text-center whitespace-nowrap">
-                          <span className="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-300 font-mono font-bold text-xs inline-block">
-                            #{v.corbatin_num}
-                          </span>
-                        </td>
                         <td className="px-2 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">
                           <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200">
                             {v.placas}
@@ -11341,11 +11199,7 @@ export default function App() {
                           <span className="w-2.5 h-2.5 rounded-full bg-[#0D6E5F] shrink-0"></span>
                           <h2 className="font-bold text-sm sm:text-base text-slate-900">
                             {casetaModoAcceso === "vehicular" && "Ingreso Vehicular de Contratistas"}
-                            {casetaModoAcceso === "visitante" && (
-                              <span>
-                                Ingreso de Visitantes & Corbatín Manual <span className="whitespace-nowrap">(1 al 30)</span>
-                              </span>
-                            )}
+                            {casetaModoAcceso === "visitante" && "Ingreso de Visitantes"}
                             {casetaModoAcceso === "peatonal" && "Ingreso Peatonal / Personal a Pie"}
                           </h2>
                         </div>
@@ -11365,21 +11219,9 @@ export default function App() {
                       {/* SUBTÍTULO DESCRIPTIVO */}
                       <p className="text-[11px] text-slate-400 pl-4.5">
                         {casetaModoAcceso === "vehicular" && "Captura la unidad de contratista, valida corbatín regular/verde y registra el pase"}
-                        {casetaModoAcceso === "visitante" && "Registro ágil de chofer, vehículo, placas y asignación de corbatín físico del 1 al 30"}
+                        {casetaModoAcceso === "visitante" && "Registro ágil de chofer, vehículo y placas de visitantes"}
                         {casetaModoAcceso === "peatonal" && "Autorización de personal a pie / colaboradores con vehículo retenido afuera"}
                       </p>
-
-                      {/* CONTADORES EN TIEMPO REAL (MODO VISITANTE) */}
-                      {casetaModoAcceso === "visitante" && (
-                        <div className="flex items-center gap-2 pl-4.5 pt-0.5 text-[11px] font-mono">
-                          <span className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 font-bold text-emerald-800 shadow-2xs whitespace-nowrap">
-                            {30 - corbatinesVisitanteUsadosHoy.size} Libres hoy
-                          </span>
-                          <span className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 font-bold text-red-700 shadow-2xs whitespace-nowrap">
-                            {corbatinesVisitanteUsadosHoy.size} Usados hoy
-                          </span>
-                        </div>
-                      )}
                     </div>
 
                     {casetaSuccessMsg && (
@@ -12254,124 +12096,13 @@ export default function App() {
                       </form>
                     )}
 
-                    {/* FORMULARIO DE ACCESO VISITANTE (CORBATÍN MANUAL 1 AL 30) */}
+                    {/* FORMULARIO DE ACCESO VISITANTE */}
                     {casetaModoAcceso === "visitante" && (
                       <form onSubmit={handleRegistrarEntrada} className="space-y-3.5">
-                        {/* SELECTOR EN COMBOBOX DE CORBATINES 1 AL 30 */}
-                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label htmlFor="casetaVisitanteCorbatinSelect" className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full bg-[#0D6E5F]"></span>
-                              <span>1. Corbatín Físico Asignado (Auto-asignado del 1 al 30) *</span>
-                            </label>
-                            {casetaVisitanteCorbatin ? (
-                              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0D6E5F] bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
-                                <IconCheckCircle className="w-3.5 h-3.5 text-[#0D6E5F]" />
-                                <span>Asignado: <strong className="font-mono text-sm font-extrabold text-[#0D6E5F]">#{casetaVisitanteCorbatin}</strong> {String(casetaVisitanteCorbatin) === corbatinAutoDisponible ? "(Automático)" : "(Manual)"}</span>
-                              </div>
-                            ) : todosCorbatinesAgotadosHoy ? (
-                              <span className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                                Sin corbatines liberados hoy (todos adentro)
-                              </span>
-                            ) : (
-                              <span className="text-[11px] font-bold text-red-600 bg-red-50 px-2.5 py-1 rounded-lg border border-red-200">
-                                Sin corbatines disponibles hoy
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="relative">
-                            <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-[#0D6E5F] pointer-events-none">
-                              <IconBadge className="w-4 h-4" />
-                            </span>
-                            <select
-                              id="casetaVisitanteCorbatinSelect"
-                              value={casetaVisitanteCorbatin}
-                              onChange={(e) => setCasetaVisitanteCorbatin(e.target.value)}
-                              className="w-full h-11 pl-9 pr-10 rounded-xl bg-white border border-slate-300 hover:border-[#0D6E5F] focus:border-[#0D6E5F] focus:ring-2 focus:ring-[#0D6E5F]/20 text-xs sm:text-sm font-semibold text-slate-800 transition-all cursor-pointer shadow-2xs appearance-none"
-                            >
-                              {!casetaVisitanteCorbatin && (
-                                <option value="" disabled>-- Selecciona un corbatín físico (1 al 30) --</option>
-                              )}
-                              {Array.from({ length: 30 }, (_, i) => i + 1).map((num) => {
-                                const numStr = String(num);
-                                const isUsadoHoy = corbatinesVisitanteUsadosHoy.has(num);
-                                const info = corbatinesVisitanteUsadosHoy.get(num);
-                                const isAuto = numStr === corbatinAutoDisponible;
-
-                                if (!isUsadoHoy) {
-                                  return (
-                                    <option key={num} value={numStr} className="text-slate-900 font-semibold py-1">
-                                      Corbatín #{num} — DISPONIBLE {isAuto ? "★ (Siguiente disponible automático)" : ""}
-                                    </option>
-                                  );
-                                }
-
-                                if (!todosCorbatinesAgotadosHoy) {
-                                  // Regla estricta: si aún quedan libres entre los 30, los usados quedan bloqueados por 1 día
-                                  return (
-                                    <option key={num} value={numStr} disabled className="text-slate-400 bg-slate-100/70">
-                                      Corbatín #{num} — Usado hoy ({info?.conductor || "Visitante"} - Placas: {info?.placas || "Sin placas"}) [Bloqueado por 24h]
-                                    </option>
-                                  );
-                                }
-
-                                // Excepción: Todos los 30 ya se usaron hoy
-                                if (info?.estado === "Dentro") {
-                                  return (
-                                    <option key={num} value={numStr} disabled className="text-red-400 bg-red-50/50">
-                                      Corbatín #{num} — Ocupado adentro ({info?.conductor} · {info?.placas}) [Esperando salida]
-                                    </option>
-                                  );
-                                }
-
-                                return (
-                                  <option key={num} value={numStr} className="text-emerald-700 font-bold bg-emerald-50/60 py-1">
-                                    Corbatín #{num} — REUTILIZABLE (Salida previa registrada) {isAuto ? "★ (Recomendado)" : ""}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                            <span className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                              </svg>
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-                            {todosCorbatinesAgotadosHoy ? (
-                              <span className="text-amber-800 font-medium flex items-center gap-1.5">
-                                <IconAlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                <span>
-                                  <strong>Excepción activa:</strong> Los 30 corbatines del día ya fueron entregados. Se permite reutilizar los que ya registraron su salida.
-                                </span>
-                              </span>
-                            ) : (
-                              <span className="text-slate-500 flex items-center gap-1.5">
-                                <IconCheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                <span>
-                                  Auto-asignado: se entrega el siguiente número libre. Una vez entregado no se repite durante el día.
-                                </span>
-                              </span>
-                            )}
-
-                            {casetaVisitanteCorbatin !== corbatinAutoDisponible && corbatinAutoDisponible && (
-                              <button
-                                type="button"
-                                onClick={() => setCasetaVisitanteCorbatin(corbatinAutoDisponible)}
-                                className="text-xs font-bold text-[#0D6E5F] hover:text-[#095247] hover:underline cursor-pointer flex items-center gap-1"
-                              >
-                                <span>↺ Reasignar auto (#{corbatinAutoDisponible})</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
                         {/* CHOFER / VISITANTE */}
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            2. Nombre Completo del Chofer / Visitante *
+                            1. Nombre Completo del Chofer / Visitante *
                           </label>
                           <div className="relative">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 pointer-events-none">
@@ -12388,11 +12119,11 @@ export default function App() {
                           </div>
                         </div>
 
-                        {/* DATOS DEL VEHÍCULO (EXACTOS DE LA SEGUNDA IMAGEN) */}
+                        {/* DATOS DEL VEHÍCULO */}
                         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                           <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5 border-b border-slate-200/80 pb-2">
                             <IconCar className="w-4 h-4 text-slate-600" />
-                            <span>3. Datos del Vehículo Visitante</span>
+                            <span>2. Datos del Vehículo Visitante</span>
                           </div>
 
                           {/* Fila 1: Marca y Modelo */}
@@ -12547,7 +12278,7 @@ export default function App() {
                               type="text"
                               value={casetaVisitanteObservaciones}
                               onChange={(e) => setCasetaVisitanteObservaciones(e.target.value)}
-                              placeholder="Ej. Identificación verificada, entrega corbatín físico"
+                              placeholder="Ej. Identificación verificada, motivo de visita"
                               className="w-full h-10 rounded-xl px-3.5 text-sm border border-slate-300 text-slate-700 bg-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 shadow-2xs"
                             />
                           </div>
@@ -12557,8 +12288,8 @@ export default function App() {
                         <div className="pt-1">
                           <button
                             type="submit"
-                            disabled={isSubmittingEntrada || !casetaVisitanteCorbatin}
-                            className={`w-full h-11 rounded-xl text-sm font-bold text-white transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md ${isSubmittingEntrada || !casetaVisitanteCorbatin
+                            disabled={isSubmittingEntrada}
+                            className={`w-full h-11 rounded-xl text-sm font-bold text-white transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md ${isSubmittingEntrada
                               ? "bg-slate-400 cursor-not-allowed opacity-70"
                               : "bg-gradient-to-r from-[#0D6E5F] to-[#0A584C] hover:brightness-105 active:scale-[0.99]"
                               }`}
@@ -12568,15 +12299,10 @@ export default function App() {
                                 <IconSpinner className="w-4 h-4" />
                                 <span>Registrando Ingreso de Visitante...</span>
                               </>
-                            ) : !casetaVisitanteCorbatin ? (
-                              <>
-                                <IconAlertTriangle className="w-4 h-4" />
-                                <span>Selecciona un Corbatín (1 al 30) para Habilitar Registro</span>
-                              </>
                             ) : (
                               <>
                                 <IconCheckCircle className="w-4 h-4" />
-                                <span>Autorizar Ingreso y Asignar Corbatín #{casetaVisitanteCorbatin}</span>
+                                <span>Autorizar Ingreso de Visitante</span>
                               </>
                             )}
                           </button>
@@ -16874,7 +16600,7 @@ export default function App() {
 
         const corbNumDisplay = b.corbatinNum && b.corbatinNum !== "—"
           ? (b.corbatinNum.startsWith("#") ? b.corbatinNum : `#${b.corbatinNum}`)
-          : (visMatch?.corbatin_num ? `#${visMatch.corbatin_num}` : (parseObs("Corbatín") ? `#${parseObs("Corbatín")}` : "—"));
+          : (visMatch?.corbatin_num && Number(visMatch.corbatin_num) > 0 ? `#${visMatch.corbatin_num}` : (parseObs("Corbatín") ? `#${parseObs("Corbatín")}` : "—"));
 
         const modConfig = isVisitante
           ? { label: "Visitante", corbBg: "bg-blue-600 text-white", tagBg: "bg-blue-50 text-blue-800 border-blue-200", iconBg: "bg-blue-50 text-blue-700 border-blue-200", icon: <IconUser className="w-5 h-5 text-blue-700" /> }
