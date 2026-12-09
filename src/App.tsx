@@ -12805,15 +12805,15 @@ export default function App() {
                         <colgroup>
                           <col className="w-[4%]" />
                           <col className="w-[8%]" />
-                          <col className="w-[14%]" />
-                          <col className="w-[9%]" />
-                          <col className="w-[13%]" />
+                          <col className="w-[12%]" />
+                          <col className="w-[10%]" />
+                          <col className="w-[12%]" />
                           <col className="w-[7%]" />
                           <col className="w-[6%]" />
                           <col className="w-[7%]" />
                           <col className="w-[7%]" />
-                          <col className="w-[11%]" />
-                          <col className="w-[7%]" />
+                          <col className="w-[10%]" />
+                          <col className="w-[10%]" />
                           <col className="w-[7%]" />
                         </colgroup>
                         <thead className="sticky top-0 z-10 bg-slate-50 shadow-xs">
@@ -12821,14 +12821,14 @@ export default function App() {
                             <th className="text-center px-1.5 py-3">Folio</th>
                             <th className="text-center px-1 py-3">Modalidad</th>
                             <th className="text-left px-2.5 py-3">Empresa</th>
-                            <th className="text-left px-2 py-3">Vehículo / Placas</th>
+                            <th className="text-left px-2.5 py-3">Placas</th>
                             <th className="text-left px-2.5 py-3">Conductor</th>
                             <th className="text-center px-1 py-3">Pasajeros</th>
                             <th className="text-center px-1 py-3">Corbatín</th>
                             <th className="text-center px-1 py-3">Entrada</th>
                             <th className="text-center px-1 py-3">Salida</th>
-                            <th className="text-left px-2.5 py-3">Trabajos / Destino</th>
-                            <th className="text-center px-1 py-3">Estatus</th>
+                            <th className="text-left px-2.5 py-3">Destino</th>
+                            <th className="text-center px-2 py-3">Estatus</th>
                             <th className="text-center px-1.5 py-3">Acción</th>
                           </tr>
                         </thead>
@@ -12884,7 +12884,7 @@ export default function App() {
                                   <td className="px-2.5 py-2.5 text-xs font-semibold text-slate-900 truncate" title={b.empresaNombre}>
                                     {b.empresaNombre}
                                   </td>
-                                  <td className="px-2 py-2.5 text-xs font-mono font-bold text-slate-800 truncate" title={b.placas}>
+                                  <td className="px-2.5 py-2.5 text-xs font-mono font-bold text-slate-800 truncate" title={b.placas}>
                                     {b.placas === "PEATONAL (A PIE)" ? (
                                       <span className="text-purple-700 font-sans font-semibold text-[11px]">A Pie</span>
                                     ) : (
@@ -12913,17 +12913,19 @@ export default function App() {
                                     )}
                                   </td>
                                   <td className="px-1 py-2.5 text-center text-xs font-mono font-bold truncate">
-                                    {(b as any).tipo === "Visitante" || b.tipoAcceso === "Visitante" || b.empresaNombre === "Visitante" || String(b.observaciones).includes("[VISITANTE]") ? (
+                                    {!b.corbatinNum || b.corbatinNum === "—" ? (
+                                      <span className="text-slate-400 font-sans font-medium">—</span>
+                                    ) : (b as any).tipo === "Visitante" || b.tipoAcceso === "Visitante" || b.empresaNombre === "Visitante" || String(b.observaciones).includes("[VISITANTE]") ? (
                                       <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-600 text-white shadow-2xs">
-                                        {b.corbatinNum && b.corbatinNum !== "—" ? (b.corbatinNum.startsWith("#") ? b.corbatinNum : `#${b.corbatinNum}`) : "—"}
+                                        {b.corbatinNum.startsWith("#") ? b.corbatinNum : `#${b.corbatinNum}`}
                                       </span>
                                     ) : b.tipoCorbatin === "VERDE" || b.tipoAcceso === "Corbatín Verde" ? (
                                       <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white shadow-2xs">
-                                        {b.corbatinNum && b.corbatinNum !== "—" ? (b.corbatinNum.startsWith("#") ? b.corbatinNum : `#${b.corbatinNum}`) : "—"}
+                                        {b.corbatinNum.startsWith("#") ? b.corbatinNum : `#${b.corbatinNum}`}
                                       </span>
                                     ) : (
                                       <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-orange-500 text-white shadow-2xs">
-                                        {b.corbatinNum && b.corbatinNum !== "—" ? (b.corbatinNum.startsWith("#") ? b.corbatinNum : `#${b.corbatinNum}`) : "—"}
+                                        {b.corbatinNum.startsWith("#") ? b.corbatinNum : `#${b.corbatinNum}`}
                                       </span>
                                     )}
                                   </td>
@@ -12936,8 +12938,8 @@ export default function App() {
                                   <td className="px-2.5 py-2.5 text-xs text-slate-600 truncate" title={trabajoTexto}>
                                     {trabajoTexto}
                                   </td>
-                                  <td className="px-1 py-2.5 text-center">
-                                    <div className="flex flex-col items-center gap-1">
+                                  <td className="px-2 py-2.5 text-center">
+                                    <div className="flex flex-col items-center justify-center gap-1 min-w-0">
                                       <StatusBadge status={b.estado} />
                                       {(() => {
                                         const exc = contratistasExcedidos.find((c) => c.registroId === String(b.id));
@@ -12950,10 +12952,11 @@ export default function App() {
                                               setIsOvertimeModalExpanded(true);
                                               setSelectedOvertimeContractor(exc);
                                             }}
-                                            className="px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 cursor-pointer shadow-2xs whitespace-nowrap"
-                                            title="Clic para abrir la alerta de horario"
+                                            className="inline-flex items-center justify-center gap-1 max-w-full px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80 hover:bg-rose-100 transition-colors cursor-pointer"
+                                            title={exc.esPernocta ? "Sin salida registrada del día anterior — clic para ver alerta" : `Excedió horario por ${exc.minutosExcedidos} min — clic para ver alerta`}
                                           >
-                                            {exc.esPernocta ? "⏰ Sin salida previa" : `⏰ +${exc.minutosExcedidos}m`}
+                                            <IconClock className="w-2.5 h-2.5 shrink-0 text-rose-500" />
+                                            <span className="truncate">{exc.esPernocta ? "Sin salida" : `+${exc.minutosExcedidos}m`}</span>
                                           </button>
                                         );
                                       })()}
