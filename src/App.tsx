@@ -576,7 +576,7 @@ export default function App() {
   const [isGeneratingBitacoraExcel, setIsGeneratingBitacoraExcel] = useState(false);
   const [casetaBitacoraPage, setCasetaBitacoraPage] = useState(1);
   const [casetaBitacoraSearch, setCasetaBitacoraSearch] = useState("");
-  const [casetaBitacoraStatusFilter, setCasetaBitacoraStatusFilter] = useState<"todos" | "dentro" | "salida">("todos");
+  const [casetaBitacoraStatusFilter, setCasetaBitacoraStatusFilter] = useState<"todos" | "dentro" | "salida" | "visitantes">("todos");
   const [casetaBitacoraPageSize, setCasetaBitacoraPageSize] = useState(10);
 
   // Modals
@@ -12643,6 +12643,12 @@ export default function App() {
 
               {/* ─── TAB BITÁCORA DE CASETA ─── */}
               {casetaTab === "bitacora" && (() => {
+                const isVisitanteBitacora = (b: typeof bitacora[number]) =>
+                  (b as any).tipo === "Visitante" ||
+                  b.tipoAcceso === "Visitante" ||
+                  b.empresaNombre === "Visitante" ||
+                  String(b.observaciones || "").includes("[VISITANTE]");
+
                 const q = casetaBitacoraSearch.trim().toLowerCase();
                 const filteredBitacora = bitacora.filter((b) => {
                   const matchesSearch = !q || (
@@ -12658,7 +12664,9 @@ export default function App() {
                     ? true
                     : casetaBitacoraStatusFilter === "dentro"
                       ? b.estado === "Dentro"
-                      : b.estado !== "Dentro";
+                      : casetaBitacoraStatusFilter === "visitantes"
+                        ? isVisitanteBitacora(b)
+                        : b.estado !== "Dentro";
                   return matchesSearch && matchesStatus;
                 });
 
@@ -12670,6 +12678,7 @@ export default function App() {
 
                 const totalDentro = bitacora.filter(b => b.estado === "Dentro").length;
                 const totalSalida = bitacora.filter(b => b.estado !== "Dentro").length;
+                const totalVisitantes = bitacora.filter(isVisitanteBitacora).length;
 
                 return (
                   <div className="rounded-2xl border overflow-hidden bg-white shadow-sm space-y-0" style={{ borderColor: "var(--color-border)" }}>
@@ -12751,6 +12760,19 @@ export default function App() {
                               }`}
                           >
                             Salidas ({totalSalida})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCasetaBitacoraStatusFilter("visitantes");
+                              setCasetaBitacoraPage(1);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${casetaBitacoraStatusFilter === "visitantes"
+                              ? "bg-blue-600 text-white font-bold shadow-2xs"
+                              : "text-slate-600 hover:text-slate-900"
+                              }`}
+                          >
+                            Visitantes ({totalVisitantes})
                           </button>
                         </div>
 
