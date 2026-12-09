@@ -467,7 +467,7 @@ router.put('/:id', requireAuth, requireRole('admin', 'supervisor'), async (req, 
 });
 
 // DELETE /api/usuarios/:id - Eliminar usuario permanentemente (Requiere Autenticación y Rol Admin)
-router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
+router.delete('/:id', requireAuth, requireRole('admin, supervisor'), async (req, res) => {
   try {
     const usuario = await db.Usuario.findByPk(req.params.id);
     if (!usuario) {

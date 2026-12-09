@@ -84,7 +84,7 @@ router.get('/:id', async (req, res) => {
   try {
     const userRole = (req.user?.rol || '').toLowerCase();
     if ((userRole === 'proveedor' || userRole === 'contratista') &&
-        (!req.user?.id_empresa || Number(req.params.id) !== Number(req.user.id_empresa))) {
+      (!req.user?.id_empresa || Number(req.params.id) !== Number(req.user.id_empresa))) {
       return res.status(403).json({ error: 'Acceso denegado: no puedes consultar datos de otra empresa.' });
     }
     const empresa = await db.Empresa.findByPk(req.params.id, {
@@ -251,7 +251,7 @@ router.put('/:id', requireRole('admin', 'supervisor'), async (req, res) => {
 });
 
 // DELETE /api/empresas/:id - Eliminar empresa permanentemente (Requiere Rol Admin)
-router.delete('/:id', requireRole('admin'), async (req, res) => {
+router.delete('/:id', requireRole('admin, supervisor'), async (req, res) => {
   try {
     const idEmp = req.params.id;
     const empresa = await db.Empresa.findByPk(idEmp);
