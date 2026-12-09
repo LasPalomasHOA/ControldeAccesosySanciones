@@ -19,6 +19,35 @@ export const AlertaHorarioVencidoModal: React.FC<AlertaHorarioVencidoModalProps>
 }) => {
   if (!isOpen || !contratista) return null;
 
+  const raw = contratista.rawRegistro || {};
+  const obsStr = String(raw.observaciones || "");
+  const isVisitante =
+    raw.tipo === "Visitante" ||
+    raw.tipoAcceso === "Visitante" ||
+    contratista.empresaNombre === "Visitante" ||
+    obsStr.includes("[VISITANTE]");
+
+  const parseObsField = (label: string) => {
+    const m = obsStr.match(new RegExp(`${label}:\\s*([^|\\]]+)`, "i"));
+    return m && m[1] ? m[1].trim() : "";
+  };
+
+  const visMarca = parseObsField("Marca");
+  const visModelo = parseObsField("Modelo");
+  const visAnio = parseObsField("A[ñn]o");
+  const visColor = parseObsField("Color");
+  const visVehiculo = [
+    [visMarca, visModelo].filter(Boolean).join(" "),
+    visAnio && visAnio !== "S/A" ? `(${visAnio})` : "",
+    visColor && visColor !== "S/C" ? `· ${visColor}` : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const rawDestino = parseObsField("Destino") || String(raw.trabajos || "").replace(/^Visita a:\s*/i, "").trim();
+  const visDestino = rawDestino && rawDestino !== "x" ? rawDestino : "Visita general";
+  const visPasajeros = Number(raw.num_pasajeros || 0);
+
   return (
     <div
       className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9990] w-[calc(100vw-2rem)] sm:w-[415px] bg-white/95 text-slate-800 backdrop-blur-xl border border-slate-200/90 shadow-2xl rounded-2xl sm:rounded-3xl overflow-hidden ring-1 ring-black/5 animate-in fade-in slide-in-from-bottom-5 duration-300 transition-all font-sans flex flex-col"
@@ -41,9 +70,13 @@ export const AlertaHorarioVencidoModal: React.FC<AlertaHorarioVencidoModalProps>
               Aviso de Seguridad en Caseta
             </div>
             <h2 className="text-xs sm:text-sm font-extrabold tracking-tight text-white leading-tight truncate">
-              {contratista.esPernocta
-                ? "Vehículo sin salida desde ayer"
-                : "Contratista fuera de horario"}
+              {isVisitante
+                ? contratista.esPernocta
+                  ? "Visitante sin salida desde ayer"
+                  : "Visitante fuera de horario"
+                : contratista.esPernocta
+                  ? "Vehículo sin salida desde ayer"
+                  : "Contratista fuera de horario"}
             </h2>
           </div>
         </div>
@@ -89,63 +122,120 @@ export const AlertaHorarioVencidoModal: React.FC<AlertaHorarioVencidoModalProps>
           </div>
         </div>
 
-        {/* FICHA TÉCNICA CLAVE (COMPACTA Y COMPLETA) */}
-        <div className="bg-white border border-slate-200/90 rounded-xl p-3 shadow-2xs space-y-2">
-          {/* Fila 1: Empresa y Corbatín */}
-          <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
-            <div className="min-w-0 flex-1">
-              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
-                Empresa / Contratista
-              </span>
-              <h3 className="text-xs font-bold text-slate-900 truncate">
-                {contratista.empresaNombre}
-              </h3>
+        {/* FICHA TÉCNICA CLAVE (ADAPTADA A VISITANTE O CONTRATISTA) */}
+        {isVisitante ? (
+          <div className="bg-white border border-slate-200/90 rounded-xl p-3 shadow-2xs space-y-2">
+            {/* Fila 1: Visitante / Chofer y Modalidad */}
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+              <div className="min-w-0 flex-1">
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
+                  Visitante / Chofer
+                </span>
+                <h3 className="text-xs font-bold text-slate-900 truncate">
+                  {contratista.conductor || "Visitante"}
+                </h3>
+              </div>
+              <div className="text-right shrink-0">
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
+                  Modalidad
+                </span>
+                <span className="font-bold text-[11px] text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md inline-block">
+                  Visitante
+                </span>
+              </div>
             </div>
-            <div className="text-right shrink-0">
-              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
-                Corbatín
-              </span>
-              <span className="font-mono font-black text-[11px] text-[#0D6E5F] bg-[#0D6E5F]/10 border border-[#0D6E5F]/20 px-2 py-0.5 rounded-md inline-block">
-                #{contratista.corbatinNum?.replace(/^#/, "")}
-              </span>
-            </div>
-          </div>
 
-          {/* Fila 2: Grid de 4 datos esenciales */}
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
-            <div>
-              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Conductor</span>
-              <span className="font-semibold text-slate-800 text-[11px] truncate block">
-                {contratista.conductor || "Conductor acreditado"}
-              </span>
-            </div>
-            <div>
-              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Placas</span>
-              <span className="font-mono font-bold text-slate-900 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200 inline-block text-[11px]">
-                {contratista.placas}
-              </span>
-            </div>
-            <div>
-              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Hora Entrada</span>
-              <span className="font-mono font-bold text-slate-700 text-[11px]">
-                {contratista.horaEntrada}
-              </span>
-            </div>
-            <div>
-              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Contacto</span>
-              {contratista.telefono ? (
-                <a
-                  href={`tel:${contratista.telefono}`}
-                  className="font-mono font-bold text-[#0D6E5F] hover:underline inline-flex items-center gap-1 text-[11px]"
-                >
-                  📞 {contratista.telefono}
-                </a>
-              ) : (
-                <span className="text-slate-400 italic text-[11px]">No registrado</span>
-              )}
+            {/* Fila 2: Grid de 4 datos de visitante */}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+              <div>
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Vehículo</span>
+                <span className="font-semibold text-slate-800 text-[11px] truncate block" title={visVehiculo || "No especificado"}>
+                  {visVehiculo || "No especificado"}
+                </span>
+              </div>
+              <div>
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Placas</span>
+                <span className="font-mono font-bold text-slate-900 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200 inline-block text-[11px]">
+                  {contratista.placas}
+                </span>
+              </div>
+              <div>
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Hora Entrada</span>
+                <span className="font-mono font-bold text-slate-700 text-[11px]">
+                  {contratista.horaEntrada}
+                </span>
+                {visPasajeros > 0 && (
+                  <span className="ml-1.5 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
+                    +{visPasajeros} pas.
+                  </span>
+                )}
+              </div>
+              <div>
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Destino / Residencia</span>
+                <span className="font-semibold text-slate-800 text-[11px] truncate block" title={visDestino}>
+                  {visDestino}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="bg-white border border-slate-200/90 rounded-xl p-3 shadow-2xs space-y-2">
+            {/* Fila 1: Empresa y Corbatín */}
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+              <div className="min-w-0 flex-1">
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
+                  Empresa / Contratista
+                </span>
+                <h3 className="text-xs font-bold text-slate-900 truncate">
+                  {contratista.empresaNombre}
+                </h3>
+              </div>
+              <div className="text-right shrink-0">
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
+                  Corbatín
+                </span>
+                <span className="font-mono font-black text-[11px] text-[#0D6E5F] bg-[#0D6E5F]/10 border border-[#0D6E5F]/20 px-2 py-0.5 rounded-md inline-block">
+                  #{contratista.corbatinNum?.replace(/^#/, "")}
+                </span>
+              </div>
+            </div>
+
+            {/* Fila 2: Grid de 4 datos esenciales */}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+              <div>
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Conductor</span>
+                <span className="font-semibold text-slate-800 text-[11px] truncate block">
+                  {contratista.conductor || "Conductor acreditado"}
+                </span>
+              </div>
+              <div>
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Placas</span>
+                <span className="font-mono font-bold text-slate-900 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200 inline-block text-[11px]">
+                  {contratista.placas}
+                </span>
+              </div>
+              <div>
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Hora Entrada</span>
+                <span className="font-mono font-bold text-slate-700 text-[11px]">
+                  {contratista.horaEntrada}
+                </span>
+              </div>
+              <div>
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Contacto</span>
+                {contratista.telefono ? (
+                  <a
+                    href={`tel:${contratista.telefono}`}
+                    className="font-mono font-bold text-[#0D6E5F] hover:underline inline-flex items-center gap-1 text-[11px]"
+                  >
+                    📞 {contratista.telefono}
+                  </a>
+                ) : (
+                  <span className="text-slate-400 italic text-[11px]">No registrado</span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* PIE DE ACCIONES: CLARO, EQUILIBRADO Y ACCESIBLE */}
