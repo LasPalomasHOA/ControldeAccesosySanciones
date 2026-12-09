@@ -12939,11 +12939,9 @@ export default function App() {
                                     {trabajoTexto}
                                   </td>
                                   <td className="px-2 py-2.5 text-center">
-                                    <div className="flex flex-col items-center justify-center gap-1 min-w-0">
-                                      <StatusBadge status={b.estado} />
-                                      {(() => {
-                                        const exc = contratistasExcedidos.find((c) => c.registroId === String(b.id));
-                                        if (!exc) return null;
+                                    {(() => {
+                                      const exc = contratistasExcedidos.find((c) => c.registroId === String(b.id));
+                                      if (exc) {
                                         return (
                                           <button
                                             type="button"
@@ -12952,15 +12950,16 @@ export default function App() {
                                               setIsOvertimeModalExpanded(true);
                                               setSelectedOvertimeContractor(exc);
                                             }}
-                                            className="inline-flex items-center justify-center gap-1 max-w-full px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80 hover:bg-rose-100 transition-colors cursor-pointer"
-                                            title={exc.esPernocta ? "Sin salida registrada del día anterior — clic para ver alerta" : `Excedió horario por ${exc.minutosExcedidos} min — clic para ver alerta`}
+                                            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 hover:border-rose-300 transition-all cursor-pointer whitespace-nowrap shadow-2xs"
+                                            title={exc.esPernocta ? "Dentro sin salida previa — clic para ver alerta" : `Dentro (+${exc.minutosExcedidos} min excedidos) — clic para ver alerta`}
                                           >
-                                            <IconClock className="w-2.5 h-2.5 shrink-0 text-rose-500" />
-                                            <span className="truncate">{exc.esPernocta ? "Sin salida" : `+${exc.minutosExcedidos}m`}</span>
+                                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                                            <span>{exc.esPernocta ? "Sin salida" : `Excedido +${exc.minutosExcedidos}m`}</span>
                                           </button>
                                         );
-                                      })()}
-                                    </div>
+                                      }
+                                      return <StatusBadge status={b.estado} />;
+                                    })()}
                                   </td>
                                   <td className="px-1.5 py-2.5 text-center">
                                     {b.estado === "Dentro" ? (
