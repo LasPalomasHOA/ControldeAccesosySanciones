@@ -466,17 +466,32 @@ router.put('/:id', requireAuth, requireRole('admin', 'supervisor'), async (req, 
   }
 });
 
-// DELETE /api/usuarios/:id - Eliminar usuario permanentemente (Requiere Autenticación y Rol Admin)
-router.delete('/:id', requireAuth, requireRole('admin, supervisor'), async (req, res) => {
+// DELETE /api/usuarios/:id - Eliminar usuario permanentemente (Admin: cualquiera; Supervisor: solo guardias/contratistas)
+router.delete('/:id', requireAuth, requireRole('admin', 'supervisor'), async (req, res) => {
   try {
-    const usuario = await db.Usuario.findByPk(req.params.id);
+    const usuario = await db.Usuario.findByPk(req.params.id, {
+      include: [{ model: db.Rol, as: 'rol' }]
+    });
     if (!usuario) {
       return res.json({ message: 'El usuario ya no existe o fue eliminado previamente', id: req.params.id });
     }
 
-    // Prevenir que un administrador se auto-elimine
+    // Prevenir que un usuario se auto-elimine
     if (Number(usuario.id_usuario) === Number(req.user?.id_usuario)) {
       return res.status(400).json({ error: 'No puedes eliminar tu propia cuenta de usuario activa.' });
+    }
+
+    // Seguridad RBAC: Solo un Administrador puede eliminar cuentas de Administrador o Supervisor
+    const rolObjetivoNombre = String(usuario.rol?.nombre || '').toUpperCase();
+    const esCuentaProtegida =
+      Number(usuario.id_rol) === 1 ||
+      Number(usuario.id_rol) === 2 ||
+      rolObjetivoNombre === 'ADMINISTRADOR' ||
+      rolObjetivoNombre === 'SUPERVISOR';
+    if (esCuentaProtegida && req.user?.rol !== 'admin') {
+      return res.status(403).json({
+        error: 'Acceso denegado: solo un Administrador puede eliminar cuentas de Administrador o Supervisor.'
+      });
     }
 
     // Desvincular referencias en tablas donde id_usuario sea clave foránea opcional

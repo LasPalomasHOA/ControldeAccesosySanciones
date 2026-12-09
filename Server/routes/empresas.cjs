@@ -250,8 +250,8 @@ router.put('/:id', requireRole('admin', 'supervisor'), async (req, res) => {
   }
 });
 
-// DELETE /api/empresas/:id - Eliminar empresa permanentemente (Requiere Rol Admin)
-router.delete('/:id', requireRole('admin, supervisor'), async (req, res) => {
+// DELETE /api/empresas/:id - Eliminar empresa permanentemente (Requiere Admin o Supervisor)
+router.delete('/:id', requireRole('admin', 'supervisor'), async (req, res) => {
   try {
     const idEmp = req.params.id;
     const empresa = await db.Empresa.findByPk(idEmp);
